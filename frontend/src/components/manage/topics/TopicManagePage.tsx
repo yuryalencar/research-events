@@ -21,6 +21,7 @@ interface TopicRowProps {
   isSaving: boolean
   onRename: (id: number, name: string) => Promise<boolean>
   onAskRetire: (topic: Topic) => void
+  onStartEdit: () => void // lets the page clear a stale error before a new action
 }
 
 interface RetireConfirmProps {
@@ -111,6 +112,7 @@ function TopicManagePage({ locale, onAuthError }: TopicManagePageProps): JSX.Ele
               isSaving={isSaving}
               onRename={rename}
               onAskRetire={setRetiring}
+              onStartEdit={clearError}
             />
           ))}
         </ul>
@@ -130,7 +132,7 @@ function TopicManagePage({ locale, onAuthError }: TopicManagePageProps): JSX.Ele
 
 // --- Sub-components ---
 
-function TopicRow({ topic, isSaving, onRename, onAskRetire }: TopicRowProps): JSX.Element {
+function TopicRow({ topic, isSaving, onRename, onAskRetire, onStartEdit }: TopicRowProps): JSX.Element {
   const t = useTranslations("manage.topics")
   const [isEditing, setIsEditing] = useState(false)
   const [draft, setDraft] = useState(topic.name)
@@ -189,7 +191,10 @@ function TopicRow({ topic, isSaving, onRename, onAskRetire }: TopicRowProps): JS
           <>
             <button
               type="button"
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                onStartEdit()
+                setIsEditing(true)
+              }}
               className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
             >
               {t("renameButton")}
@@ -197,7 +202,10 @@ function TopicRow({ topic, isSaving, onRename, onAskRetire }: TopicRowProps): JS
             {!isRetired && (
               <button
                 type="button"
-                onClick={() => onAskRetire(topic)}
+                onClick={() => {
+                  onStartEdit()
+                  onAskRetire(topic)
+                }}
                 disabled={isSaving}
                 className="rounded-md border border-red-300 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50"
               >
