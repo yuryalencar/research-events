@@ -2,9 +2,11 @@
 
 ## Status
 
-Proposed feature roadmap. This document captures the current direction and the
-decisions that must be approved before the formal backend feature spec and TDD
-implementation plan are created.
+Product decisions resolved in a grilling session (2026-12-01); see
+[Resolved Decisions](#resolved-decisions). Vocabulary follows `GLOSSARY.md`
+(**Event**, **Topic**, **Source**, **Imported event**, **Official website**).
+Next: the formal backend spec and TDD plan. Where a section below still says
+"proposed", the Resolved Decisions table wins.
 
 ## Goal
 
@@ -49,20 +51,21 @@ Fields requiring normalization or enrichment:
 | `place` | `city`, `country` | Source is free-form and sometimes incomplete |
 | No coordinates | `latitude`, `longitude` | Coordinates are mandatory locally |
 | No slug | `slug` | Must be generated with collision handling |
-| No domain | `domain` | Initially infer `computer_science` |
+| No topic | `topics` | Each Source declares the Topics for its events (se-deadlines: Software Engineering) |
 | No tier | `tier` | Default to `unranked` |
 | No contributor | `created_by_id` | Use a dedicated importer system user |
-| Deadline meaning | `deadlines.type` | Source timestamps usually have no explicit type |
+| Deadline meaning | `deadlines.type` | Default to `paper`, description "Submission deadline" |
 
-Fields that cannot currently be preserved:
+Fields that cannot currently be preserved (Day 7 adds the first two):
 
-- Conference descriptions: the local event model has no description column.
-- Notes: the local event model has no notes column.
-- Venue and track tags: the local model has no normalized taxonomy.
+- Upstream `description` (the long official name) → new `events.full_name`.
+- Upstream `note` → new `events.note` (short plain text, max 500 characters).
+- Venue and track tags: not stored. Venue tag `CO` filters to conferences;
+  track tags are kept only in provenance. Neither becomes a Topic.
 - Import provenance: there is no source record identity or synchronization
   metadata.
-- Journal and virtual entries: the current event schema requires a physical
-  location and coordinates.
+- Journal, workshop and online-only entries: out of scope for now (skipped
+  and reported).
 
 ## Proposed Source Acquisition
 
@@ -136,9 +139,12 @@ Proposed rules:
 - Use a dedicated system user, such as
   `se-deadlines-importer@system.local`, as the audit actor.
 
-Newly imported records should initially be created as `pending`. Automatic
-approval of trusted future synchronizations may be added as an explicit,
-configurable policy after the importer has been validated in production.
+Clean records are published automatically as `approved` and carry an
+"imported" marker (see ADR 0001). Records failing any clean check are created
+as `pending` with the review reason. A record is clean when all hold: dates
+parsed without guessing and the parsed year matches the source year; location
+resolved with city-level confidence or better; valid http(s) website URL; no
+suspected duplicate; at least one valid deadline.
 
 ## Coordinate and Location Enrichment
 
@@ -208,31 +214,24 @@ Rules:
 Records without a usable event date remain staged and are not inserted into the
 current `events` table.
 
-## Journal and Locationless Records
+## Scope: Conferences Only
 
-The upstream dataset includes journal special issues that may have neither an
-event date nor a physical location. Supporting them properly likely requires:
+Only rows tagged `CO` (conference) are imported. Journal (`JO`) and workshop
+(`WO`) rows are skipped and counted in the report as out of scope. Online-only
+conferences stay staged and off the globe; hybrid ones use their physical
+venue. Journals, if ever added, get their own structure rather than nullable
+event locations.
 
-- An `event_kind` field, initially conference, workshop, or journal.
-- Nullable event location for journal or virtual entries.
-- A clear rule for whether start/end dates may be absent.
+## Full Name, Summary, Note and Topics
 
-Recommended direction: expand the model so the platform can represent these
-records accurately. Until that schema is approved, locationless or dateless
-records should remain in staging rather than receive invented values.
-
-## Descriptions, Notes, and Tags
-
-Recommended schema capabilities:
-
-- `events.description` for the upstream long name or description.
-- `events.notes` for source notes.
-- `events.event_kind` for conference, workshop, journal, and future kinds.
-- Normalized `tags` and `event_tags` tables for venue and track taxonomy.
-
-Unknown upstream tags should be retained and reported as warnings rather than
-blocking the record. This prevents data loss when upstream adds a taxonomy value
-before ReSEARCH Events knows how to display it.
+- `events.full_name`: the upstream `description`, imported.
+- `events.summary`: optional, max 280 characters, written by us; never copied
+  from upstream. Imported events have none until someone writes one.
+- `events.note`: the upstream `note`, imported; protected once an admin edits it.
+- **Topics** replace the single `domain` string: an admin-managed list joined
+  to events many-to-many. Existing `computer_science` events migrate to a
+  "Computer Science" Topic. Each Source declares the Topics its events get.
+- Upstream track and venue tags never become Topics.
 
 ## Deadline Adaptation and Synchronization
 
@@ -407,14 +406,13 @@ Deliverable: source records can be staged without creating public events.
 
 ### Day 7 — Event schema extensions
 
-- Add approved description, notes, event-kind, taxonomy, and nullable-location
-  changes.
+- Add `full_name`, `summary`, `note`, and the Topics tables (replacing `domain`,
+  with data migration). No event kind, tag tables, or nullable location.
 - Update models, validation, API responses, and frontend types as required.
 - Preserve behavior for existing events.
 
 Deliverable: the local model can represent upstream data without avoidable loss.
 
-This day depends on product approval of the schema decisions.
 
 ### Day 8 — New-event import
 
@@ -486,32 +484,42 @@ Deliverable: an operator can run and inspect a complete import safely.
 
 Deliverable: the importer is ready for a controlled first production dry run.
 
-## Decisions Required Before the Formal Spec
+## Resolved Decisions
 
-1. Should newly imported records remain pending, or may trusted records be
-   automatically approved?
-2. When an upstream URL changes, may normalized name/year matching reconnect
-   the record automatically, or must an administrator approve it?
-3. May upstream synchronization overwrite fields previously edited by a local
-   user?
-4. Is Nominatim approved as the first coordinate provider?
-5. What geocoding confidence threshold requires manual review?
-6. Should journal and virtual entries be supported through nullable locations,
-   or skipped in the first version?
-7. Are description, notes, event kind, tags, and provenance schema additions
-   approved?
-8. Should unknown tags be stored with a warning or block the record?
-9. Should a deadline with no unambiguous semantic type default to `other`?
-10. Should an upstream-removed event remain visible, become pending, or only be
-    flagged for review?
-11. Who owns and reviews the dedicated importer system user?
-12. Do we have permission from the upstream maintainers to import and
-    redistribute their dataset?
-13. Are there any edge cases not covered by this roadmap?
+| # | Decision |
+|---|---|
+| 1 | Clean records auto-approve with an "imported" marker; others stay pending (ADR 0001) |
+| 2 | A changed upstream URL is re-matched by name and year only after admin approval |
+| 3 | Fields changed by a human are protected; a differing upstream value becomes a conflict |
+| 4 | Nominatim is the first geocoder, behind a provider-neutral interface, cached |
+| 5 | City-level precision or better is confident; coarser goes to review |
+| 6 | Journals, workshops and online-only events are out of scope for now |
+| 7 | Add `full_name`, `summary`, `note` and Topics; no tag tables, no event kind |
+| 8 | Source tags never become Topics; each Source declares its Topics |
+| 9 | Unlabelled upstream deadlines default to type `paper`, "Submission deadline" |
+| 10 | A record missing upstream stays visible and is flagged for admin review |
+| 11 | One non-login system user per Source, owned by the project owner |
+| 12 | Written upstream permission gates the first production import; imported events show attribution; development is not blocked |
+| 13 | No further edge cases raised |
+
+Also decided: imported **Tier** is `unranked`; manual events are never
+auto-merged with imported ones (duplicates are reported and the imported row
+waits in review); the importer runs as a daily scheduled CLI, can be run by
+hand, and stores each run's report for admins; one upstream row becomes one
+Event.
+
+## Future Work
+
+- "Events near me" discovery
+- Grouping rows into Tracks under one Event
+- Journals as a separate structure
+- Showing online-only events
+- A ranking Source that fills Tier
+- More Topics (security, modelling, ...)
+- A routine that fills locations the importer could not resolve confidently
 
 ## Next Step
 
-Review and answer the decisions above. Once the rules are confirmed, convert
-this roadmap into the formal backend spec under `specs/backend/`, run the
-project's five-gate spec approval checklist, and obtain explicit `spec approved`
+Convert this roadmap into the formal backend spec under `specs/backend/`, run
+the five-gate spec approval checklist, and obtain explicit `spec approved`
 confirmation before implementation planning or production code begins.
