@@ -8,7 +8,8 @@ description: >
 
 request:
   auth: none
-  query_params: none
+  query_params:
+    include_retired: "true" (optional) — also returns retired Topics, each with retired_at; used by the filter panel and the review picker
 
 responses:
   200:

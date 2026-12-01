@@ -44,7 +44,7 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	eventHandler := handler.NewEventHandler(eventRepo, logger)
 	userHandler := handler.NewUserHandler(userRepo, logger)
 	topicHandler := handler.NewTopicHandler(topicRepo, logger)
-	adminTopicHandler := handler.NewAdminTopicHandler(topicRepo, auditRepo, logger)
+	adminTopicHandler := handler.NewAdminTopicHandler(topicRepo, logger)
 
 	// --- Middleware ---
 	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret, userRepo)

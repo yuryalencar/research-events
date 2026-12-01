@@ -181,3 +181,31 @@ func TestBuildHandler_ListTopics_HidesRetiredTopics(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), "software-engineering")
 	assert.Contains(t, rec.Body.String(), "computer-science")
 }
+
+func TestBuildHandler_ListTopics_IncludeRetired_ReturnsRetiredTopicsWithRetiredAt(t *testing.T) {
+	// The filter panel and the review picker still need retired Topics that
+	// existing Events carry; they opt in with ?include_retired=true.
+	tx, rollback := beginTx(t)
+	defer rollback()
+	require.NoError(t, tx.Exec("UPDATE topics SET retired_at = NOW() WHERE slug = 'software-engineering'").Error)
+
+	h := BuildHandler(testConfig(), tx, health.NewRegistry(), discardLogger, noop.NewTracerProvider())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/topics?include_retired=true", nil))
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var body struct {
+		Data []struct {
+			Slug      string  `json:"slug"`
+			RetiredAt *string `json:"retired_at"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	retiredAtBySlug := map[string]*string{}
+	for _, topic := range body.Data {
+		retiredAtBySlug[topic.Slug] = topic.RetiredAt
+	}
+	require.Contains(t, retiredAtBySlug, "software-engineering")
+	assert.NotNil(t, retiredAtBySlug["software-engineering"])
+	assert.Nil(t, retiredAtBySlug["computer-science"])
+}

@@ -14,13 +14,16 @@ import (
 	"github.com/yuryalencar/research-events/internal/service"
 )
 
+// topicNameTakenMessage covers both a duplicate name and a slug collision
+// (e.g. "C" and "C++" both slug to "c"), so it names both.
+const topicNameTakenMessage = "a topic with this name or slug already exists"
+
 // --- Types ---
 
 // AdminTopicHandler handles admin-scoped Topic management endpoints.
 // Must be protected by RequireAuth + RequireRole("admin") in the route registration.
 type AdminTopicHandler struct {
 	topicRepo repository.TopicRepository
-	auditRepo repository.AuditRepository
 	logger    *slog.Logger
 }
 
@@ -40,12 +43,11 @@ type topicNameInput struct {
 
 // --- Constructor ---
 
-func NewAdminTopicHandler(
-	topicRepo repository.TopicRepository,
-	auditRepo repository.AuditRepository,
-	logger *slog.Logger,
-) *AdminTopicHandler {
-	return &AdminTopicHandler{topicRepo: topicRepo, auditRepo: auditRepo, logger: logger}
+// NewAdminTopicHandler creates an AdminTopicHandler with its required dependencies.
+// The TopicRepository writes each audit row in the same transaction as the change,
+// so the handler needs no AuditRepository of its own.
+func NewAdminTopicHandler(topicRepo repository.TopicRepository, logger *slog.Logger) *AdminTopicHandler {
+	return &AdminTopicHandler{topicRepo: topicRepo, logger: logger}
 }
 
 // --- Public methods ---
@@ -84,9 +86,12 @@ func (h *AdminTopicHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	created, err := h.topicRepo.Create(r.Context(), model.Topic{Slug: slug, Name: name})
+	created, err := h.topicRepo.Create(r.Context(), model.Topic{Slug: slug, Name: name},
+		func(created model.Topic) model.AuditLog {
+			return service.BuildTopicCreatedAuditLog(created.ID, admin.ID, created.Name, created.Slug)
+		})
 	if errors.Is(err, repository.ErrTopicNameTaken) {
-		writeError(w, http.StatusConflict, "TOPIC_NAME_TAKEN", "a topic with this name already exists")
+		writeError(w, http.StatusConflict, "TOPIC_NAME_TAKEN", topicNameTakenMessage)
 		return
 	}
 	if err != nil {
@@ -95,7 +100,6 @@ func (h *AdminTopicHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeAudit(r, service.BuildTopicCreatedAuditLog(created.ID, admin.ID, created.Name, created.Slug))
 	writeSuccess(w, http.StatusCreated, "TOPIC_CREATED", toAdminTopicResponse(created))
 }
 
@@ -115,38 +119,27 @@ func (h *AdminTopicHandler) Rename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fetch first: the audit diff needs the old name.
-	existing, err := h.topicRepo.FindByID(r.Context(), id)
-	if errors.Is(err, repository.ErrNotFound) {
+	// The repository locks the row, so the audit diff's "before" name is exact.
+	renamed, err := h.topicRepo.Rename(r.Context(), id, name,
+		func(before, after model.Topic) model.AuditLog {
+			return service.BuildTopicRenamedAuditLog(id, admin.ID, before.Name, after.Name)
+		})
+	switch {
+	case errors.Is(err, repository.ErrNotFound):
 		writeError(w, http.StatusNotFound, "TOPIC_NOT_FOUND", "topic not found")
 		return
-	}
-	if err != nil {
-		h.logger.Error("failed to fetch topic for rename", "topic_id", id, "error", err)
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")
+	case errors.Is(err, repository.ErrTopicNameTaken):
+		writeError(w, http.StatusConflict, "TOPIC_NAME_TAKEN", topicNameTakenMessage)
 		return
-	}
-	if existing.Name == name {
+	case errors.Is(err, repository.ErrTopicUnchanged):
 		writeError(w, http.StatusConflict, "TOPIC_UNCHANGED", "topic already has this name")
 		return
-	}
-
-	renamed, err := h.topicRepo.Rename(r.Context(), id, name)
-	if errors.Is(err, repository.ErrTopicNameTaken) {
-		writeError(w, http.StatusConflict, "TOPIC_NAME_TAKEN", "a topic with this name already exists")
-		return
-	}
-	if errors.Is(err, repository.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "TOPIC_NOT_FOUND", "topic not found")
-		return
-	}
-	if err != nil {
+	case err != nil:
 		h.logger.Error("failed to rename topic", "topic_id", id, "error", err)
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")
 		return
 	}
 
-	h.writeAudit(r, service.BuildTopicRenamedAuditLog(id, admin.ID, existing.Name, renamed.Name))
 	writeSuccess(w, http.StatusOK, "TOPIC_RENAMED", toAdminTopicResponse(renamed))
 }
 
@@ -163,12 +156,15 @@ func (h *AdminTopicHandler) Retire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	retired, err := h.topicRepo.Retire(r.Context(), id, time.Now().UTC())
+	retired, err := h.topicRepo.Retire(r.Context(), id, time.Now().UTC(),
+		func(retired model.Topic) model.AuditLog {
+			return service.BuildTopicRetiredAuditLog(id, admin.ID, retired.Name)
+		})
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
 		writeError(w, http.StatusNotFound, "TOPIC_NOT_FOUND", "topic not found")
 		return
-	case errors.Is(err, repository.ErrTopicRetired):
+	case errors.Is(err, repository.ErrTopicAlreadyRetired):
 		writeError(w, http.StatusConflict, "TOPIC_ALREADY_RETIRED", "topic is already retired")
 		return
 	case err != nil:
@@ -177,7 +173,6 @@ func (h *AdminTopicHandler) Retire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeAudit(r, service.BuildTopicRetiredAuditLog(id, admin.ID, retired.Name))
 	writeSuccess(w, http.StatusOK, "TOPIC_RETIRED", toAdminTopicResponse(retired))
 }
 
@@ -197,14 +192,6 @@ func (h *AdminTopicHandler) parseName(w http.ResponseWriter, r *http.Request) (s
 		return "", false
 	}
 	return name, true
-}
-
-// writeAudit persists an audit entry. Like the other admin handlers, a failure
-// is logged but does not undo the change that already succeeded.
-func (h *AdminTopicHandler) writeAudit(r *http.Request, entry model.AuditLog) {
-	if err := h.auditRepo.Create(r.Context(), entry); err != nil {
-		h.logger.Error("failed to write audit log for topic change", "topic_id", entry.EntityID, "action", entry.Action, "error", err)
-	}
 }
 
 func parseTopicID(w http.ResponseWriter, r *http.Request) (uint, bool) {

@@ -298,7 +298,7 @@ func TestEventRepository_Review_KeepsARetiredTopicAlreadyOnTheEvent(t *testing.T
 	repo := repository.NewEventRepository(tx)
 	event := newApprovedEvent(t, tx, "KEEPRET2026", "ana@example.com") // has computer-science
 	reviewer := newReviewer(t, tx, "admin@example.com")
-	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "computer-science"), time.Now())
+	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "computer-science"), time.Now(), auditRetired(newReviewer(t, tx, "retirer@example.com").ID))
 	require.NoError(t, err)
 
 	updated := event
@@ -319,7 +319,7 @@ func TestEventRepository_Review_RejectsAddingARetiredTopicTheEventDidNotHave(t *
 	repo := repository.NewEventRepository(tx)
 	event := newApprovedEvent(t, tx, "ADDRET2026", "ana@example.com") // has computer-science only
 	reviewer := newReviewer(t, tx, "admin@example.com")
-	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "software-engineering"), time.Now())
+	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "software-engineering"), time.Now(), auditRetired(newReviewer(t, tx, "retirer@example.com").ID))
 	require.NoError(t, err)
 
 	updated := event

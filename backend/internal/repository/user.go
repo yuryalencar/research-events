@@ -31,8 +31,11 @@ var ErrRetiredTopic = errors.New("topic is retired")
 // collides with another Topic's.
 var ErrTopicNameTaken = errors.New("topic name is already taken")
 
-// ErrTopicRetired is returned when retiring a Topic that is already retired.
-var ErrTopicRetired = errors.New("topic is already retired")
+// ErrTopicAlreadyRetired is returned when retiring a Topic that is already retired.
+var ErrTopicAlreadyRetired = errors.New("topic is already retired")
+
+// ErrTopicUnchanged is returned when renaming a Topic to the name it already has.
+var ErrTopicUnchanged = errors.New("topic already has this name")
 
 // --- Interface ---
 

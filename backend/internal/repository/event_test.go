@@ -963,7 +963,7 @@ func TestEventRepository_Submit_RetiredTopic_ReturnsErrRetiredTopicAndCreatesNot
 	tx, rollback := beginTx(t)
 	defer rollback()
 
-	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "computer-science"), time.Now())
+	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "computer-science"), time.Now(), auditRetired(newReviewer(t, tx, "retirer@example.com").ID))
 	require.NoError(t, err)
 
 	repo := repository.NewEventRepository(tx)

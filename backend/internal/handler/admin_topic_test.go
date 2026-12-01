@@ -23,18 +23,14 @@ import (
 
 type topicHandlerFixture struct {
 	topics *mocks.MockTopicRepository
-	audits *mocks.MockAuditRepository
 	mux    http.Handler
 }
 
 func newTopicHandlerFixture(t *testing.T) topicHandlerFixture {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	f := topicHandlerFixture{
-		topics: mocks.NewMockTopicRepository(ctrl),
-		audits: mocks.NewMockAuditRepository(ctrl),
-	}
-	h := handler.NewAdminTopicHandler(f.topics, f.audits, testLogger)
+	f := topicHandlerFixture{topics: mocks.NewMockTopicRepository(ctrl)}
+	h := handler.NewAdminTopicHandler(f.topics, testLogger)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/admin/topics", h.List)
 	mux.HandleFunc("POST /api/v1/admin/topics", h.Create)
@@ -69,17 +65,19 @@ func TestAdminTopicHandler_List_IncludesRetiredTopics(t *testing.T) {
 	assert.Contains(t, body, `"retired_at":null`)
 }
 
-func TestAdminTopicHandler_Create_DerivesSlugAndWritesAudit(t *testing.T) {
+func TestAdminTopicHandler_Create_DerivesSlugAndPassesAnAuditBuilder(t *testing.T) {
 	f := newTopicHandlerFixture(t)
-	f.topics.EXPECT().Create(gomock.Any(), model.Topic{Slug: "machine-learning", Name: "Machine Learning"}).
-		Return(model.Topic{ID: 9, Slug: "machine-learning", Name: "Machine Learning"}, nil)
-	f.audits.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ any, a model.AuditLog) error {
-		assert.Equal(t, model.AuditEntityTopic, a.EntityType)
-		assert.Equal(t, model.AuditActionCreated, a.Action)
-		assert.Equal(t, uint(9), a.EntityID)
-		assert.Equal(t, uint(1), a.ChangedByID)
-		return nil
-	})
+	f.topics.EXPECT().Create(gomock.Any(), model.Topic{Slug: "machine-learning", Name: "Machine Learning"}, gomock.Any()).
+		DoAndReturn(func(_ any, topic model.Topic, auditFor func(model.Topic) model.AuditLog) (model.Topic, error) {
+			created := model.Topic{ID: 9, Slug: topic.Slug, Name: topic.Name}
+			// The repository persists this row in the same transaction as the Topic.
+			a := auditFor(created)
+			assert.Equal(t, model.AuditEntityTopic, a.EntityType)
+			assert.Equal(t, model.AuditActionCreated, a.Action)
+			assert.Equal(t, uint(9), a.EntityID)
+			assert.Equal(t, uint(1), a.ChangedByID)
+			return created, nil
+		})
 
 	rec := f.do(http.MethodPost, "/api/v1/admin/topics", `{"name":"  Machine   Learning "}`)
 
@@ -110,7 +108,7 @@ func TestAdminTopicHandler_Create_InvalidInput_Returns400(t *testing.T) {
 func TestAdminTopicHandler_Create_DuplicateName_Returns409(t *testing.T) {
 	// Acceptance criterion: duplicate Topic names are rejected.
 	f := newTopicHandlerFixture(t)
-	f.topics.EXPECT().Create(gomock.Any(), gomock.Any()).Return(model.Topic{}, repository.ErrTopicNameTaken)
+	f.topics.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any()).Return(model.Topic{}, repository.ErrTopicNameTaken)
 
 	rec := f.do(http.MethodPost, "/api/v1/admin/topics", `{"name":"Security"}`)
 
@@ -118,16 +116,17 @@ func TestAdminTopicHandler_Create_DuplicateName_Returns409(t *testing.T) {
 	assert.Equal(t, "TOPIC_NAME_TAKEN", responseCode(t, rec))
 }
 
-func TestAdminTopicHandler_Rename_KeepsSlugAndWritesAuditWithBeforeAfter(t *testing.T) {
+func TestAdminTopicHandler_Rename_PassesAnAuditBuilderWithBeforeAndAfter(t *testing.T) {
 	f := newTopicHandlerFixture(t)
-	f.topics.EXPECT().FindByID(gomock.Any(), uint(4)).Return(model.Topic{ID: 4, Slug: "security", Name: "Security"}, nil)
-	f.topics.EXPECT().Rename(gomock.Any(), uint(4), "Cyber Security").
-		Return(model.Topic{ID: 4, Slug: "security", Name: "Cyber Security"}, nil)
-	f.audits.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ any, a model.AuditLog) error {
-		assert.Equal(t, model.AuditActionUpdated, a.Action)
-		assert.JSONEq(t, `{"name":{"before":"Security","after":"Cyber Security"}}`, string(a.Diff))
-		return nil
-	})
+	f.topics.EXPECT().Rename(gomock.Any(), uint(4), "Cyber Security", gomock.Any()).
+		DoAndReturn(func(_ any, _ uint, _ string, auditFor func(before, after model.Topic) model.AuditLog) (model.Topic, error) {
+			before := model.Topic{ID: 4, Slug: "security", Name: "Security"}
+			after := model.Topic{ID: 4, Slug: "security", Name: "Cyber Security"}
+			a := auditFor(before, after)
+			assert.Equal(t, model.AuditActionUpdated, a.Action)
+			assert.JSONEq(t, `{"name":{"before":"Security","after":"Cyber Security"}}`, string(a.Diff))
+			return after, nil
+		})
 
 	rec := f.do(http.MethodPatch, "/api/v1/admin/topics/4", `{"name":"Cyber Security"}`)
 
@@ -144,40 +143,35 @@ func TestAdminTopicHandler_Rename_Failures(t *testing.T) {
 		rec := newTopicHandlerFixture(t).do(http.MethodPatch, "/api/v1/admin/topics/4", `{"name":" "}`)
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
-	t.Run("unknown topic is 404", func(t *testing.T) {
-		f := newTopicHandlerFixture(t)
-		f.topics.EXPECT().FindByID(gomock.Any(), uint(4)).Return(model.Topic{}, repository.ErrNotFound)
-		rec := f.do(http.MethodPatch, "/api/v1/admin/topics/4", `{"name":"X"}`)
-		assert.Equal(t, http.StatusNotFound, rec.Code)
-		assert.Equal(t, "TOPIC_NOT_FOUND", responseCode(t, rec))
-	})
-	t.Run("name used by another topic is 409", func(t *testing.T) {
-		f := newTopicHandlerFixture(t)
-		f.topics.EXPECT().FindByID(gomock.Any(), uint(4)).Return(model.Topic{ID: 4, Name: "Security"}, nil)
-		f.topics.EXPECT().Rename(gomock.Any(), uint(4), "Other").Return(model.Topic{}, repository.ErrTopicNameTaken)
-		rec := f.do(http.MethodPatch, "/api/v1/admin/topics/4", `{"name":"Other"}`)
-		assert.Equal(t, http.StatusConflict, rec.Code)
-		assert.Equal(t, "TOPIC_NAME_TAKEN", responseCode(t, rec))
-	})
-	t.Run("same name is 409 TOPIC_UNCHANGED and writes nothing", func(t *testing.T) {
-		f := newTopicHandlerFixture(t)
-		f.topics.EXPECT().FindByID(gomock.Any(), uint(4)).Return(model.Topic{ID: 4, Name: "Security"}, nil)
-		rec := f.do(http.MethodPatch, "/api/v1/admin/topics/4", `{"name":" Security "}`)
-		assert.Equal(t, http.StatusConflict, rec.Code)
-		assert.Equal(t, "TOPIC_UNCHANGED", responseCode(t, rec))
-	})
+	for name, tc := range map[string]struct {
+		err    error
+		status int
+		code   string
+	}{
+		"unknown topic is 404":              {repository.ErrNotFound, http.StatusNotFound, "TOPIC_NOT_FOUND"},
+		"name used by another topic is 409": {repository.ErrTopicNameTaken, http.StatusConflict, "TOPIC_NAME_TAKEN"},
+		"same name is 409 TOPIC_UNCHANGED":  {repository.ErrTopicUnchanged, http.StatusConflict, "TOPIC_UNCHANGED"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newTopicHandlerFixture(t)
+			f.topics.EXPECT().Rename(gomock.Any(), uint(4), "Other", gomock.Any()).Return(model.Topic{}, tc.err)
+			rec := f.do(http.MethodPatch, "/api/v1/admin/topics/4", `{"name":"Other"}`)
+			assert.Equal(t, tc.status, rec.Code)
+			assert.Equal(t, tc.code, responseCode(t, rec))
+		})
+	}
 }
 
-func TestAdminTopicHandler_Retire_StampsTimeAndWritesAudit(t *testing.T) {
+func TestAdminTopicHandler_Retire_PassesAnAuditBuilder(t *testing.T) {
 	f := newTopicHandlerFixture(t)
-	retiredAt := time.Now()
-	f.topics.EXPECT().Retire(gomock.Any(), uint(4), gomock.Any()).
-		Return(model.Topic{ID: 4, Slug: "security", Name: "Security", RetiredAt: &retiredAt}, nil)
-	f.audits.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ any, a model.AuditLog) error {
-		assert.Equal(t, model.AuditActionRetired, a.Action)
-		assert.Equal(t, uint(4), a.EntityID)
-		return nil
-	})
+	f.topics.EXPECT().Retire(gomock.Any(), uint(4), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ any, _ uint, at time.Time, auditFor func(model.Topic) model.AuditLog) (model.Topic, error) {
+			retired := model.Topic{ID: 4, Slug: "security", Name: "Security", RetiredAt: &at}
+			a := auditFor(retired)
+			assert.Equal(t, model.AuditActionRetired, a.Action)
+			assert.Equal(t, uint(4), a.EntityID)
+			return retired, nil
+		})
 
 	rec := f.do(http.MethodPost, "/api/v1/admin/topics/4/retire", "")
 
@@ -190,18 +184,20 @@ func TestAdminTopicHandler_Retire_Failures(t *testing.T) {
 		rec := newTopicHandlerFixture(t).do(http.MethodPost, "/api/v1/admin/topics/abc/retire", "")
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
-	t.Run("unknown topic is 404", func(t *testing.T) {
-		f := newTopicHandlerFixture(t)
-		f.topics.EXPECT().Retire(gomock.Any(), uint(4), gomock.Any()).Return(model.Topic{}, repository.ErrNotFound)
-		rec := f.do(http.MethodPost, "/api/v1/admin/topics/4/retire", "")
-		assert.Equal(t, http.StatusNotFound, rec.Code)
-		assert.Equal(t, "TOPIC_NOT_FOUND", responseCode(t, rec))
-	})
-	t.Run("already retired is 409 and writes no audit", func(t *testing.T) {
-		f := newTopicHandlerFixture(t)
-		f.topics.EXPECT().Retire(gomock.Any(), uint(4), gomock.Any()).Return(model.Topic{}, repository.ErrTopicRetired)
-		rec := f.do(http.MethodPost, "/api/v1/admin/topics/4/retire", "")
-		assert.Equal(t, http.StatusConflict, rec.Code)
-		assert.Equal(t, "TOPIC_ALREADY_RETIRED", responseCode(t, rec))
-	})
+	for name, tc := range map[string]struct {
+		err    error
+		status int
+		code   string
+	}{
+		"unknown topic is 404":   {repository.ErrNotFound, http.StatusNotFound, "TOPIC_NOT_FOUND"},
+		"already retired is 409": {repository.ErrTopicAlreadyRetired, http.StatusConflict, "TOPIC_ALREADY_RETIRED"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newTopicHandlerFixture(t)
+			f.topics.EXPECT().Retire(gomock.Any(), uint(4), gomock.Any(), gomock.Any()).Return(model.Topic{}, tc.err)
+			rec := f.do(http.MethodPost, "/api/v1/admin/topics/4/retire", "")
+			assert.Equal(t, tc.status, rec.Code)
+			assert.Equal(t, tc.code, responseCode(t, rec))
+		})
+	}
 }

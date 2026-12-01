@@ -43,18 +43,18 @@ func (m *MockTopicRepository) EXPECT() *MockTopicRepositoryMockRecorder {
 }
 
 // Create mocks base method.
-func (m *MockTopicRepository) Create(ctx context.Context, topic model.Topic) (model.Topic, error) {
+func (m *MockTopicRepository) Create(ctx context.Context, topic model.Topic, auditFor func(model.Topic) model.AuditLog) (model.Topic, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Create", ctx, topic)
+	ret := m.ctrl.Call(m, "Create", ctx, topic, auditFor)
 	ret0, _ := ret[0].(model.Topic)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Create indicates an expected call of Create.
-func (mr *MockTopicRepositoryMockRecorder) Create(ctx, topic any) *gomock.Call {
+func (mr *MockTopicRepositoryMockRecorder) Create(ctx, topic, auditFor any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockTopicRepository)(nil).Create), ctx, topic)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockTopicRepository)(nil).Create), ctx, topic, auditFor)
 }
 
 // FindByID mocks base method.
@@ -103,31 +103,31 @@ func (mr *MockTopicRepositoryMockRecorder) ListAll(ctx any) *gomock.Call {
 }
 
 // Rename mocks base method.
-func (m *MockTopicRepository) Rename(ctx context.Context, id uint, name string) (model.Topic, error) {
+func (m *MockTopicRepository) Rename(ctx context.Context, id uint, name string, auditFor func(model.Topic, model.Topic) model.AuditLog) (model.Topic, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Rename", ctx, id, name)
+	ret := m.ctrl.Call(m, "Rename", ctx, id, name, auditFor)
 	ret0, _ := ret[0].(model.Topic)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Rename indicates an expected call of Rename.
-func (mr *MockTopicRepositoryMockRecorder) Rename(ctx, id, name any) *gomock.Call {
+func (mr *MockTopicRepositoryMockRecorder) Rename(ctx, id, name, auditFor any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Rename", reflect.TypeOf((*MockTopicRepository)(nil).Rename), ctx, id, name)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Rename", reflect.TypeOf((*MockTopicRepository)(nil).Rename), ctx, id, name, auditFor)
 }
 
 // Retire mocks base method.
-func (m *MockTopicRepository) Retire(ctx context.Context, id uint, at time.Time) (model.Topic, error) {
+func (m *MockTopicRepository) Retire(ctx context.Context, id uint, at time.Time, auditFor func(model.Topic) model.AuditLog) (model.Topic, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Retire", ctx, id, at)
+	ret := m.ctrl.Call(m, "Retire", ctx, id, at, auditFor)
 	ret0, _ := ret[0].(model.Topic)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Retire indicates an expected call of Retire.
-func (mr *MockTopicRepositoryMockRecorder) Retire(ctx, id, at any) *gomock.Call {
+func (mr *MockTopicRepositoryMockRecorder) Retire(ctx, id, at, auditFor any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Retire", reflect.TypeOf((*MockTopicRepository)(nil).Retire), ctx, id, at)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Retire", reflect.TypeOf((*MockTopicRepository)(nil).Retire), ctx, id, at, auditFor)
 }

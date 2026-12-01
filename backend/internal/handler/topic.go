@@ -3,6 +3,7 @@ package handler
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/yuryalencar/research-events/internal/model"
 	"github.com/yuryalencar/research-events/internal/repository"
@@ -22,6 +23,9 @@ type topicResponse struct {
 	ID   uint   `json:"id"`
 	Slug string `json:"slug"`
 	Name string `json:"name"`
+	// RetiredAt is only present for retired Topics (omitted otherwise), so the
+	// frontend can hide them from pickers while still showing them on Events.
+	RetiredAt *time.Time `json:"retired_at,omitempty"`
 }
 
 // --- Constructor ---
@@ -34,9 +38,15 @@ func NewTopicHandler(topicRepo repository.TopicRepository, logger *slog.Logger) 
 
 // List handles GET /api/v1/topics.
 // Public endpoint — the submit form and the filters need the Topic list
-// without an account.
+// without an account. By default only active Topics are returned;
+// ?include_retired=true adds the retired ones (with retired_at), which the
+// filters and the review picker need for Topics that existing Events carry.
 func (h *TopicHandler) List(w http.ResponseWriter, r *http.Request) {
-	topics, err := h.topicRepo.List(r.Context())
+	list := h.topicRepo.List
+	if r.URL.Query().Get("include_retired") == "true" {
+		list = h.topicRepo.ListAll
+	}
+	topics, err := list(r.Context())
 	if err != nil {
 		h.logger.Error("failed to list topics", "error", err)
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")
@@ -53,7 +63,7 @@ func (h *TopicHandler) List(w http.ResponseWriter, r *http.Request) {
 func toTopicResponses(topics []model.Topic) []topicResponse {
 	out := make([]topicResponse, 0, len(topics))
 	for _, topic := range topics {
-		out = append(out, topicResponse{ID: topic.ID, Slug: topic.Slug, Name: topic.Name})
+		out = append(out, topicResponse{ID: topic.ID, Slug: topic.Slug, Name: topic.Name, RetiredAt: topic.RetiredAt})
 	}
 	return out
 }

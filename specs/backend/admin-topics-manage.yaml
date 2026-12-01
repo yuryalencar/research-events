@@ -31,6 +31,8 @@ rules:
   - Submitting or reviewing an Event with a retired Topic it does not already have -> 400 VALIDATION_ERROR
   - A retired Topic already on an Event stays on it, also across admin review edits
   - Every create / rename / retire writes an AuditLog (entity_type=topic; actions created / updated / retired)
+    in the SAME transaction as the change — if the audit row fails, the change rolls back
+  - The Topic row is locked (SELECT ... FOR UPDATE) during rename/retire, so concurrent changes queue up
   - Retired Topics keep holding their name, so it cannot be reused
 
 permissions:
