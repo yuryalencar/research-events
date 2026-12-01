@@ -35,6 +35,7 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	userRepo := repository.NewUserRepository(db)
 	auditRepo := repository.NewAuditRepository(db)
 	eventRepo := repository.NewEventRepository(db)
+	topicRepo := repository.NewTopicRepository(db)
 
 	// --- Handlers ---
 	authHandler := handler.NewAuthHandler(userRepo, cfg.JWTSecret, logger)
@@ -42,6 +43,7 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	adminEventHandler := handler.NewAdminEventHandler(eventRepo, logger)
 	eventHandler := handler.NewEventHandler(eventRepo, logger)
 	userHandler := handler.NewUserHandler(userRepo, logger)
+	topicHandler := handler.NewTopicHandler(topicRepo, logger)
 
 	// --- Middleware ---
 	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret, userRepo)
@@ -85,6 +87,11 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	// Public event list — no auth, rate-limited per events-list.yaml.
 	mux.Handle("GET /api/v1/events",
 		publicHighRateLimiter.Limit(http.HandlerFunc(eventHandler.List)))
+
+	// Public topic list — no auth. Same generous limit as the events list since the
+	// globe filters and the submit form both load it on page open.
+	mux.Handle("GET /api/v1/topics",
+		publicHighRateLimiter.Limit(http.HandlerFunc(topicHandler.List)))
 
 	// Public deadline additions to an approved event — no auth, rate-limited
 	// per events-deadlines-add.yaml.
