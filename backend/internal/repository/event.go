@@ -91,6 +91,7 @@ type EventRepository interface {
 type ListEventsFilter struct {
 	Year    *int // nil = no year constraint; non-nil = events.year >= *Year
 	Status  model.EventStatus
+	Topic   *string // Topic slug; any-of match across the event's Topics
 	Country *string
 	Tier    *string
 	BBox    *BBoxFilter
@@ -211,6 +212,15 @@ func applyListEventsFilters(db *gorm.DB, filter ListEventsFilter) *gorm.DB {
 	db = db.Where("status = ?", filter.Status)
 	if filter.Year != nil {
 		db = db.Where("year >= ?", *filter.Year)
+	}
+	if filter.Topic != nil {
+		// EXISTS (not a JOIN): an Event with several Topics must be counted and
+		// returned once, and a JOIN would multiply its rows and break pagination.
+		db = db.Where(`EXISTS (
+			SELECT 1 FROM event_topics et
+			JOIN topics t ON t.id = et.topic_id
+			WHERE et.event_id = events.id AND t.slug = ?
+		)`, *filter.Topic)
 	}
 	if filter.Country != nil {
 		db = db.Where("LOWER(country) = LOWER(?)", *filter.Country)

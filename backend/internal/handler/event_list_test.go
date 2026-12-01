@@ -129,6 +129,7 @@ func TestEventHandler_List_QueryParams_AreParsedAndPassedToFilter(t *testing.T) 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
+	topic := "software-engineering"
 	country := "Brazil"
 	tier := "A"
 	month := 6
@@ -136,7 +137,7 @@ func TestEventHandler_List_QueryParams_AreParsedAndPassedToFilter(t *testing.T) 
 	repo := mocks.NewMockEventRepository(ctrl)
 	repo.EXPECT().ListEvents(gomock.Any(), repository.ListEventsFilter{
 		Year: intPtr(2025), Status: model.EventStatusPending,
-		Country: &country, Tier: &tier,
+		Topic: &topic, Country: &country, Tier: &tier,
 		FirstDeadlineMonth: &month,
 		BBox:               &repository.BBoxFilter{MinLng: -10, MinLat: -5, MaxLng: 10, MaxLat: 5},
 		Page:               2, PageSize: 10,
@@ -145,7 +146,7 @@ func TestEventHandler_List_QueryParams_AreParsedAndPassedToFilter(t *testing.T) 
 	h := handler.NewEventHandler(repo, testLogger)
 	rec := httptest.NewRecorder()
 
-	h.List(rec, listReq("/api/v1/events?year=2025&status=pending"+
+	h.List(rec, listReq("/api/v1/events?year=2025&status=pending&topic=software-engineering"+
 		"&country=Brazil&tier=A&first_deadline_month=6&bbox=-10,-5,10,5&page=2&page_size=10"))
 
 	require.Equal(t, http.StatusOK, rec.Code)

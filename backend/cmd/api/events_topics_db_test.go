@@ -84,3 +84,74 @@ func TestBuildHandler_Submit_WithSeveralTopics_ReturnsThemInTheResponse(t *testi
 		assert.NotEmpty(t, topic.Name)
 	}
 }
+
+func TestBuildHandler_Submit_WithUnknownTopic_ReturnsValidationError(t *testing.T) {
+	// Pins the rejection of a slug that has no row in topics (the repository
+	// resolves slugs inside the submit transaction).
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	rec := postSubmit(t, tx, submitBody("TOPICS-UNKNOWN", []string{"computer-science", "astrology"}))
+
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "astrology")
+}
+
+// listEvents calls GET /api/v1/events with query and decodes the data/meta.
+func listEvents(t *testing.T, tx *gorm.DB, query string) (events []struct {
+	Slug   string      `json:"slug"`
+	Topics []topicResp `json:"topics"`
+}, total int64) {
+	t.Helper()
+	h := BuildHandler(testConfig(), tx, health.NewRegistry(), discardLogger, noop.NewTracerProvider())
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/events?"+query, nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	var body struct {
+		Data []struct {
+			Slug   string      `json:"slug"`
+			Topics []topicResp `json:"topics"`
+		} `json:"data"`
+		Meta struct {
+			Total int64 `json:"total"`
+		} `json:"meta"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	return body.Data, body.Meta.Total
+}
+
+func TestBuildHandler_List_FilterByTopic_MatchesAnyOfAnEventsTopics(t *testing.T) {
+	// Ticket #2 criterion: "Filtering by a Topic returns Events that have it among several Topics"
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	require.Equal(t, http.StatusCreated, postSubmit(t, tx, submitBody("MULTI-TOPIC", []string{"computer-science", "software-engineering"})).Code)
+	require.Equal(t, http.StatusCreated, postSubmit(t, tx, submitBody("CS-ONLY", []string{"computer-science"})).Code)
+
+	// status=pending because public submissions always wait for review.
+	bySE, totalSE := listEvents(t, tx, "status=pending&topic=software-engineering")
+	require.Len(t, bySE, 1)
+	assert.Equal(t, "MULTI-TOPIC", bySE[0].Slug)
+	assert.Equal(t, int64(1), totalSE)
+	assert.ElementsMatch(t, []string{"computer-science", "software-engineering"}, topicSlugs(bySE[0].Topics),
+		"the response still lists ALL of the event's Topics, not only the filtered one")
+
+	byCS, totalCS := listEvents(t, tx, "status=pending&topic=computer-science")
+	assert.Len(t, byCS, 2, "an event with two Topics must appear once, not once per Topic")
+	assert.Equal(t, int64(2), totalCS)
+}
+
+func TestBuildHandler_List_FilterByUnrelatedTopic_ReturnsNoEvents(t *testing.T) {
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	require.Equal(t, http.StatusCreated, postSubmit(t, tx, submitBody("CS-ONLY-2", []string{"computer-science"})).Code)
+
+	got, total := listEvents(t, tx, "status=pending&topic=software-engineering")
+
+	assert.Empty(t, got)
+	assert.Equal(t, int64(0), total)
+}

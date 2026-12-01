@@ -88,6 +88,23 @@ func TestValidateListEventsQuery_InvalidStatus_ReturnsError(t *testing.T) {
 	require.Error(t, err)
 }
 
+// --- Topic ---
+
+func TestValidateListEventsQuery_TopicOverride(t *testing.T) {
+	got, err := service.ValidateListEventsQuery(service.RawListEventsQuery{Topic: "software-engineering"}, currentYear)
+
+	require.NoError(t, err)
+	require.NotNil(t, got.Topic)
+	assert.Equal(t, "software-engineering", *got.Topic)
+}
+
+func TestValidateListEventsQuery_NoTopic_LeavesFilterUnset(t *testing.T) {
+	got, err := service.ValidateListEventsQuery(service.RawListEventsQuery{}, currentYear)
+
+	require.NoError(t, err)
+	assert.Nil(t, got.Topic)
+}
+
 // --- Country ---
 
 func TestValidateListEventsQuery_CountryOverride(t *testing.T) {

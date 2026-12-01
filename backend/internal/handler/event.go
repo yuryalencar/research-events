@@ -163,6 +163,7 @@ func (h *EventHandler) List(w http.ResponseWriter, r *http.Request) {
 func toRawListEventsQuery(q url.Values) service.RawListEventsQuery {
 	return service.RawListEventsQuery{
 		Year:               q.Get("year"),
+		Topic:              q.Get("topic"),
 		Country:            q.Get("country"),
 		Status:             q.Get("status"),
 		Tier:               q.Get("tier"),
@@ -190,6 +191,7 @@ func toListEventsFilter(input service.ListEventsInput) repository.ListEventsFilt
 	return repository.ListEventsFilter{
 		Year:               input.Year,
 		Status:             input.Status,
+		Topic:              input.Topic,
 		Country:            input.Country,
 		Tier:               input.Tier,
 		FirstDeadlineMonth: input.FirstDeadlineMonth,

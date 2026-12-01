@@ -17,6 +17,7 @@ import (
 // net/http or httptest.
 type RawListEventsQuery struct {
 	Year               string
+	Topic              string
 	Country            string
 	Status             string
 	Tier               string
@@ -32,6 +33,7 @@ type RawListEventsQuery struct {
 // specs/backend/events-list.yaml.
 type ListEventsInput struct {
 	Year               *int
+	Topic              *string // a Topic slug; matches Events having it among ANY of their Topics
 	Country            *string
 	Status             model.EventStatus
 	Tier               *string
@@ -85,6 +87,11 @@ func ValidateListEventsQuery(raw RawListEventsQuery, currentYear int) (ListEvent
 		status = parsed
 	}
 
+	var topic *string
+	if raw.Topic != "" {
+		topic = &raw.Topic
+	}
+
 	var country *string
 	if raw.Country != "" {
 		country = &raw.Country
@@ -120,6 +127,7 @@ func ValidateListEventsQuery(raw RawListEventsQuery, currentYear int) (ListEvent
 	if paginationOff {
 		return ListEventsInput{
 			Year:               year,
+			Topic:              topic,
 			Country:            country,
 			Status:             status,
 			Tier:               tier,
@@ -150,6 +158,7 @@ func ValidateListEventsQuery(raw RawListEventsQuery, currentYear int) (ListEvent
 
 	return ListEventsInput{
 		Year:               year,
+		Topic:              topic,
 		Country:            country,
 		Status:             status,
 		Tier:               tier,
