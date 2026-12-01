@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl"
 
 import { useTopics } from "@/hooks/useTopics"
 import { MAX_TOPICS } from "@/lib/constants"
-import { pickableTopics } from "@/lib/utils"
+import { pickableTopics } from "@/lib/topics"
 
 // --- Types & Props ---
 

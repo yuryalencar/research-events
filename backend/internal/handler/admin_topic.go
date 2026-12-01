@@ -70,9 +70,8 @@ func (h *AdminTopicHandler) List(w http.ResponseWriter, r *http.Request) {
 
 // Create handles POST /api/v1/admin/topics. The slug is derived from the name.
 func (h *AdminTopicHandler) Create(w http.ResponseWriter, r *http.Request) {
-	admin, ok := middleware.AuthUserFromContext(r.Context())
+	admin, ok := requireAuthUser(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 		return
 	}
 
@@ -87,7 +86,7 @@ func (h *AdminTopicHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	created, err := h.topicRepo.Create(r.Context(), model.Topic{Slug: slug, Name: name},
-		func(created model.Topic) model.AuditLog {
+		func(created model.Topic) (model.AuditLog, error) {
 			return service.BuildTopicCreatedAuditLog(created.ID, admin.ID, created.Name, created.Slug)
 		})
 	if errors.Is(err, repository.ErrTopicNameTaken) {
@@ -105,9 +104,8 @@ func (h *AdminTopicHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 // Rename handles PATCH /api/v1/admin/topics/{id}. The slug never changes.
 func (h *AdminTopicHandler) Rename(w http.ResponseWriter, r *http.Request) {
-	admin, ok := middleware.AuthUserFromContext(r.Context())
+	admin, ok := requireAuthUser(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 		return
 	}
 	id, ok := parseTopicID(w, r)
@@ -121,7 +119,7 @@ func (h *AdminTopicHandler) Rename(w http.ResponseWriter, r *http.Request) {
 
 	// The repository locks the row, so the audit diff's "before" name is exact.
 	renamed, err := h.topicRepo.Rename(r.Context(), id, name,
-		func(before, after model.Topic) model.AuditLog {
+		func(before, after model.Topic) (model.AuditLog, error) {
 			return service.BuildTopicRenamedAuditLog(id, admin.ID, before.Name, after.Name)
 		})
 	switch {
@@ -146,9 +144,8 @@ func (h *AdminTopicHandler) Rename(w http.ResponseWriter, r *http.Request) {
 // Retire handles POST /api/v1/admin/topics/{id}/retire.
 // The Topic stays on existing Events but cannot be chosen for new ones.
 func (h *AdminTopicHandler) Retire(w http.ResponseWriter, r *http.Request) {
-	admin, ok := middleware.AuthUserFromContext(r.Context())
+	admin, ok := requireAuthUser(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 		return
 	}
 	id, ok := parseTopicID(w, r)
@@ -157,7 +154,7 @@ func (h *AdminTopicHandler) Retire(w http.ResponseWriter, r *http.Request) {
 	}
 
 	retired, err := h.topicRepo.Retire(r.Context(), id, time.Now().UTC(),
-		func(retired model.Topic) model.AuditLog {
+		func(retired model.Topic) (model.AuditLog, error) {
 			return service.BuildTopicRetiredAuditLog(id, admin.ID, retired.Name)
 		})
 	switch {
@@ -192,6 +189,17 @@ func (h *AdminTopicHandler) parseName(w http.ResponseWriter, r *http.Request) (s
 		return "", false
 	}
 	return name, true
+}
+
+// requireAuthUser returns the authenticated user RequireAuth put on the context,
+// writing a 401 itself if it is missing (a safety net: the route chain should
+// already guarantee it). The bool tells the caller whether to continue.
+func requireAuthUser(w http.ResponseWriter, r *http.Request) (middleware.AuthUser, bool) {
+	user, ok := middleware.AuthUserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	}
+	return user, ok
 }
 
 func parseTopicID(w http.ResponseWriter, r *http.Request) (uint, bool) {

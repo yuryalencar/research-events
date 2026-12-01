@@ -481,7 +481,9 @@
       "retireConfirmTitle": "¿Retirar este tema?",
       "retireConfirmBody": "\"{name}\" se mantiene en los eventos que ya lo tienen, pero nadie podrá elegirlo para eventos nuevos. Esto no se puede deshacer aquí.",
       "retireConfirmButton": "Retirar tema",
-      "nameHint": "El slug se genera a partir del nombre y nunca cambia al renombrar."
+      "nameHint": "El slug se genera a partir del nombre y nunca cambia al renombrar.",
+      "crashMessage": "Algo salió mal al cargar los temas.",
+      "crashRetry": "Reintentar"
     }
   },
   "viewToggle": {

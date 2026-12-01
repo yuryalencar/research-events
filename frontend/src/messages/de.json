@@ -481,7 +481,9 @@
       "retireConfirmTitle": "Dieses Thema stilllegen?",
       "retireConfirmBody": "„{name}“ bleibt bei Veranstaltungen, die es bereits haben, aber niemand kann es für neue Veranstaltungen wählen. Das lässt sich hier nicht rückgängig machen.",
       "retireConfirmButton": "Thema stilllegen",
-      "nameHint": "Der Slug wird aus dem Namen erzeugt und ändert sich beim Umbenennen nie."
+      "nameHint": "Der Slug wird aus dem Namen erzeugt und ändert sich beim Umbenennen nie.",
+      "crashMessage": "Beim Laden der Themen ist etwas schiefgelaufen.",
+      "crashRetry": "Erneut versuchen"
     }
   },
   "viewToggle": {

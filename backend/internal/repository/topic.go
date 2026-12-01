@@ -30,15 +30,35 @@ type TopicRepository interface {
 	// (with its new ID) and returns the row to persist — a first-class function
 	// keeps audit-building pure and in the service layer.
 	// Returns ErrTopicNameTaken on a name or slug clash.
-	Create(ctx context.Context, topic model.Topic, auditFor func(created model.Topic) model.AuditLog) (model.Topic, error)
+	Create(ctx context.Context, topic model.Topic, auditFor func(created model.Topic) (model.AuditLog, error)) (model.Topic, error)
 	// Rename changes the name only (the slug is the stable API key) and writes
 	// the audit row atomically. The row is locked first, so `before` is exact.
 	// Returns ErrNotFound, ErrTopicNameTaken or ErrTopicUnchanged.
-	Rename(ctx context.Context, id uint, name string, auditFor func(before, after model.Topic) model.AuditLog) (model.Topic, error)
+	Rename(ctx context.Context, id uint, name string, auditFor func(before, after model.Topic) (model.AuditLog, error)) (model.Topic, error)
 	// Retire stamps retired_at and writes the audit row atomically.
 	// Returns ErrNotFound, or ErrTopicAlreadyRetired if it was already retired.
-	Retire(ctx context.Context, id uint, at time.Time, auditFor func(retired model.Topic) model.AuditLog) (model.Topic, error)
+	Retire(ctx context.Context, id uint, at time.Time, auditFor func(retired model.Topic) (model.AuditLog, error)) (model.Topic, error)
 }
+
+// --- Errors ---
+
+// ErrUnknownTopic is returned when an Event is saved with a Topic slug that has
+// no row in the topics table.
+var ErrUnknownTopic = errors.New("topic is not recognized")
+
+// ErrRetiredTopic is returned when an Event is saved with a retired Topic it
+// does not already carry. Retired Topics stay on existing Events only.
+var ErrRetiredTopic = errors.New("topic is retired")
+
+// ErrTopicNameTaken is returned when a Topic's name (case-insensitive) or slug
+// collides with another Topic's.
+var ErrTopicNameTaken = errors.New("topic name is already taken")
+
+// ErrTopicAlreadyRetired is returned when retiring a Topic that is already retired.
+var ErrTopicAlreadyRetired = errors.New("topic is already retired")
+
+// ErrTopicUnchanged is returned when renaming a Topic to the name it already has.
+var ErrTopicUnchanged = errors.New("topic already has this name")
 
 // --- Types ---
 
@@ -82,12 +102,12 @@ func (r *topicRepository) FindByID(ctx context.Context, id uint) (model.Topic, e
 	return topic, err
 }
 
-func (r *topicRepository) Create(ctx context.Context, topic model.Topic, auditFor func(created model.Topic) model.AuditLog) (model.Topic, error) {
+func (r *topicRepository) Create(ctx context.Context, topic model.Topic, auditFor func(created model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&topic).Error; err != nil {
 			return translateTopicError(err)
 		}
-		return tx.Create(ptr(auditFor(topic))).Error
+		return createAudit(tx, func() (model.AuditLog, error) { return auditFor(topic) })
 	})
 	if err != nil {
 		return model.Topic{}, err
@@ -95,7 +115,7 @@ func (r *topicRepository) Create(ctx context.Context, topic model.Topic, auditFo
 	return topic, nil
 }
 
-func (r *topicRepository) Rename(ctx context.Context, id uint, name string, auditFor func(before, after model.Topic) model.AuditLog) (model.Topic, error) {
+func (r *topicRepository) Rename(ctx context.Context, id uint, name string, auditFor func(before, after model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 	var after model.Topic
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		before, err := lockTopic(tx, id)
@@ -111,7 +131,7 @@ func (r *topicRepository) Rename(ctx context.Context, id uint, name string, audi
 		}
 		after = before
 		after.Name = name
-		return tx.Create(ptr(auditFor(before, after))).Error
+		return createAudit(tx, func() (model.AuditLog, error) { return auditFor(before, after) })
 	})
 	if err != nil {
 		return model.Topic{}, err
@@ -119,7 +139,7 @@ func (r *topicRepository) Rename(ctx context.Context, id uint, name string, audi
 	return r.FindByID(ctx, id)
 }
 
-func (r *topicRepository) Retire(ctx context.Context, id uint, at time.Time, auditFor func(retired model.Topic) model.AuditLog) (model.Topic, error) {
+func (r *topicRepository) Retire(ctx context.Context, id uint, at time.Time, auditFor func(retired model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		topic, err := lockTopic(tx, id)
 		if err != nil {
@@ -132,7 +152,7 @@ func (r *topicRepository) Retire(ctx context.Context, id uint, at time.Time, aud
 			return err
 		}
 		topic.RetiredAt = &at
-		return tx.Create(ptr(auditFor(topic))).Error
+		return createAudit(tx, func() (model.AuditLog, error) { return auditFor(topic) })
 	})
 	if err != nil {
 		return model.Topic{}, err
@@ -153,8 +173,15 @@ func lockTopic(tx *gorm.DB, id uint) (model.Topic, error) {
 	return topic, err
 }
 
-// ptr returns a pointer to a copy of v, for GORM calls that need an addressable value.
-func ptr[T any](v T) *T { return &v }
+// createAudit builds the audit row and inserts it inside the caller's transaction.
+// A build error is returned, which rolls the whole change back: no audit, no change.
+func createAudit(tx *gorm.DB, build func() (model.AuditLog, error)) error {
+	entry, err := build()
+	if err != nil {
+		return err
+	}
+	return tx.Create(&entry).Error
+}
 
 // translateTopicError maps Postgres unique-violation (SQLSTATE 23505) to the
 // domain error. errors.As walks the wrap chain looking for a *pgconn.PgError —

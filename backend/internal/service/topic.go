@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 
@@ -11,6 +12,11 @@ import (
 
 // maxTopicNameLength mirrors topics.name VARCHAR(255).
 const maxTopicNameLength = 255
+
+// maxTopicSlugLength mirrors topics.slug VARCHAR(100). A 255-character name can
+// derive a longer slug, so TopicSlug rejects it up front (a clean 400) instead of
+// letting Postgres fail the insert (a 500).
+const maxTopicSlugLength = 100
 
 // --- Public functions ---
 
@@ -52,14 +58,18 @@ func TopicSlug(name string) (string, error) {
 	if b.Len() == 0 {
 		return "", errors.New("name must contain at least one letter or digit")
 	}
+	if b.Len() > maxTopicSlugLength {
+		return "", errors.New("name is too long to derive a slug of at most 100 characters")
+	}
 	return b.String(), nil
 }
 
 // FP: no side effects
-// BuildTopicCreatedAuditLog only computes the audit entry for a new Topic; the
-// handler decides when to persist it. Separating computation from I/O keeps each
-// piece independently testable.
-func BuildTopicCreatedAuditLog(topicID, adminID uint, name, slug string) model.AuditLog {
+// BuildTopicCreatedAuditLog only computes the audit entry for a new Topic; it
+// never writes it. "No side effects" means calling this function changes nothing
+// outside itself, so calling it twice is harmless and tests need no database.
+// The repository persists the returned row in the same transaction as the Topic.
+func BuildTopicCreatedAuditLog(topicID, adminID uint, name, slug string) (model.AuditLog, error) {
 	return buildTopicAuditLog(topicID, adminID, model.AuditActionCreated, map[string]any{
 		"name": name,
 		"slug": slug,
@@ -67,17 +77,22 @@ func BuildTopicCreatedAuditLog(topicID, adminID uint, name, slug string) model.A
 }
 
 // FP: no side effects
-// BuildTopicRenamedAuditLog computes the before/after diff of a rename.
-// Nothing is written here — the caller persists the returned value.
-func BuildTopicRenamedAuditLog(topicID, adminID uint, oldName, newName string) model.AuditLog {
+// BuildTopicRenamedAuditLog computes the before/after diff of a rename without
+// touching storage. Keeping the diff computation free of I/O means the same
+// inputs always give the same entry, which is what makes the audit trail
+// reproducible and the function trivially testable.
+func BuildTopicRenamedAuditLog(topicID, adminID uint, oldName, newName string) (model.AuditLog, error) {
 	return buildTopicAuditLog(topicID, adminID, model.AuditActionUpdated, map[string]any{
 		"name": map[string]string{"before": oldName, "after": newName},
 	})
 }
 
 // FP: no side effects
-// BuildTopicRetiredAuditLog computes the audit entry for retiring a Topic.
-func BuildTopicRetiredAuditLog(topicID, adminID uint, name string) model.AuditLog {
+// BuildTopicRetiredAuditLog computes the audit entry for retiring a Topic and
+// does nothing else. Because building the entry is separate from saving it, a
+// failed save can never leave a half-built entry behind, and the entry can be
+// inspected in a test before anything is persisted.
+func BuildTopicRetiredAuditLog(topicID, adminID uint, name string) (model.AuditLog, error) {
 	return buildTopicAuditLog(topicID, adminID, model.AuditActionRetired, map[string]any{
 		"name":    name,
 		"retired": true,
@@ -89,13 +104,12 @@ func BuildTopicRetiredAuditLog(topicID, adminID uint, name string) model.AuditLo
 // FP: pure function
 // buildTopicAuditLog is the shared constructor for Topic audit entries, so the
 // three public builders cannot drift apart on entity type or diff encoding.
-func buildTopicAuditLog(topicID, adminID uint, action model.AuditAction, diff map[string]any) model.AuditLog {
-	// Marshal cannot fail for maps of strings, bools and string maps; if it ever
-	// did, an empty diff is still a valid audit row, so we fall back to it
-	// rather than losing the entry.
+// Pure: depends only on its arguments. The marshal error is returned, never
+// discarded, so the caller can abort the whole change instead of losing the diff.
+func buildTopicAuditLog(topicID, adminID uint, action model.AuditAction, diff map[string]any) (model.AuditLog, error) {
 	encoded, err := json.Marshal(diff)
 	if err != nil {
-		encoded = nil
+		return model.AuditLog{}, fmt.Errorf("encode topic audit diff: %w", err)
 	}
 	return model.AuditLog{
 		EntityType:  model.AuditEntityTopic,
@@ -103,5 +117,5 @@ func buildTopicAuditLog(topicID, adminID uint, action model.AuditAction, diff ma
 		Action:      action,
 		ChangedByID: adminID,
 		Diff:        model.JSONB(encoded),
-	}
+	}, nil
 }

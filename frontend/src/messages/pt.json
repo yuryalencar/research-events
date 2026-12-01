@@ -481,7 +481,9 @@
       "retireConfirmTitle": "Aposentar este tópico?",
       "retireConfirmBody": "\"{name}\" continua nos eventos que já o têm, mas ninguém poderá escolhê-lo para novos eventos. Isso não pode ser desfeito aqui.",
       "retireConfirmButton": "Aposentar tópico",
-      "nameHint": "O slug é gerado a partir do nome e nunca muda ao renomear."
+      "nameHint": "O slug é gerado a partir do nome e nunca muda ao renomear.",
+      "crashMessage": "Algo deu errado ao carregar os tópicos.",
+      "crashRetry": "Tentar novamente"
     }
   },
   "viewToggle": {

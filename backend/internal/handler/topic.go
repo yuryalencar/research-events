@@ -42,11 +42,15 @@ func NewTopicHandler(topicRepo repository.TopicRepository, logger *slog.Logger) 
 // ?include_retired=true adds the retired ones (with retired_at), which the
 // filters and the review picker need for Topics that existing Events carry.
 func (h *TopicHandler) List(w http.ResponseWriter, r *http.Request) {
-	list := h.topicRepo.List
+	var (
+		topics []model.Topic
+		err    error
+	)
 	if r.URL.Query().Get("include_retired") == "true" {
-		list = h.topicRepo.ListAll
+		topics, err = h.topicRepo.ListAll(r.Context())
+	} else {
+		topics, err = h.topicRepo.List(r.Context())
 	}
-	topics, err := list(r.Context())
 	if err != nil {
 		h.logger.Error("failed to list topics", "error", err)
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")

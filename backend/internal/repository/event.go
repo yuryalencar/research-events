@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/yuryalencar/research-events/internal/model"
 )
@@ -296,7 +297,10 @@ func resolveTopics(tx *gorm.DB, stubs []model.Topic, keepRetired map[string]bool
 	}
 
 	var found []model.Topic
-	if err := tx.Where("slug IN ?", slugs).Find(&found).Error; err != nil {
+	// FOR SHARE: a concurrent Retire takes FOR UPDATE on the same rows, so it waits
+	// for this transaction to commit (or this one waits for it). Without the lock
+	// a Topic retired mid-submit could still slip onto a new Event.
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("slug IN ?", slugs).Find(&found).Error; err != nil {
 		return nil, err
 	}
 

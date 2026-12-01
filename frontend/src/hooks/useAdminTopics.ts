@@ -4,6 +4,7 @@ import { listAdminTopics, createTopic, renameTopic, retireTopic } from "@/lib/ap
 import { ApiError } from "@/lib/api/client"
 import { errorMessageKey } from "@/lib/api/errors"
 import type { Topic } from "@/types/api"
+import { isAuthErrorCode } from "@/lib/api/authCodes"
 
 // --- Types ---
 
@@ -19,9 +20,6 @@ interface UseAdminTopicsReturn {
   retire: (id: number) => Promise<boolean>
   clearError: () => void
 }
-
-// Codes that indicate a dead session — warrant a redirect to login.
-const AUTH_ERROR_CODES = new Set(["TOKEN_MISSING", "TOKEN_EXPIRED", "TOKEN_INVALID"])
 
 // --- Helpers ---
 
@@ -54,7 +52,7 @@ function useAdminTopics(onAuthError: () => void): UseAdminTopicsReturn {
   const handleFailure = useCallback((err: unknown): void => {
     const code = err instanceof ApiError ? err.code : "UNKNOWN"
     setError(errorMessageKey(code))
-    if (AUTH_ERROR_CODES.has(code)) onAuthErrorRef.current()
+    if (isAuthErrorCode(code)) onAuthErrorRef.current()
   }, [])
 
   // 2. Initial load

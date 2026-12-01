@@ -481,7 +481,9 @@
       "retireConfirmTitle": "Retire this topic?",
       "retireConfirmBody": "\"{name}\" stays on the events that already have it, but nobody can choose it for new events. This cannot be undone here.",
       "retireConfirmButton": "Retire topic",
-      "nameHint": "The slug is generated from the name and never changes when you rename."
+      "nameHint": "The slug is generated from the name and never changes when you rename.",
+      "crashMessage": "Something went wrong loading topics.",
+      "crashRetry": "Try again"
     }
   },
   "viewToggle": {

@@ -5,6 +5,7 @@ package repository_test
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"testing"
 	"time"
@@ -42,22 +43,22 @@ func TestTopicRepository_List_ReturnsSeededTopicsSortedByName(t *testing.T) {
 
 // auditCreated / auditRenamed / auditRetired build the audit rows the handler
 // would pass in; the repository must persist them in the same transaction.
-func auditCreated(adminID uint) func(model.Topic) model.AuditLog {
-	return func(created model.Topic) model.AuditLog {
-		return model.AuditLog{EntityType: model.AuditEntityTopic, EntityID: created.ID, Action: model.AuditActionCreated, ChangedByID: adminID}
+func auditCreated(adminID uint) func(model.Topic) (model.AuditLog, error) {
+	return func(created model.Topic) (model.AuditLog, error) {
+		return model.AuditLog{EntityType: model.AuditEntityTopic, EntityID: created.ID, Action: model.AuditActionCreated, ChangedByID: adminID}, nil
 	}
 }
 
-func auditRenamed(adminID uint) func(before, after model.Topic) model.AuditLog {
-	return func(before, after model.Topic) model.AuditLog {
+func auditRenamed(adminID uint) func(before, after model.Topic) (model.AuditLog, error) {
+	return func(before, after model.Topic) (model.AuditLog, error) {
 		diff := `{"name":{"before":"` + before.Name + `","after":"` + after.Name + `"}}`
-		return model.AuditLog{EntityType: model.AuditEntityTopic, EntityID: after.ID, Action: model.AuditActionUpdated, ChangedByID: adminID, Diff: model.JSONB(diff)}
+		return model.AuditLog{EntityType: model.AuditEntityTopic, EntityID: after.ID, Action: model.AuditActionUpdated, ChangedByID: adminID, Diff: model.JSONB(diff)}, nil
 	}
 }
 
-func auditRetired(adminID uint) func(model.Topic) model.AuditLog {
-	return func(retired model.Topic) model.AuditLog {
-		return model.AuditLog{EntityType: model.AuditEntityTopic, EntityID: retired.ID, Action: model.AuditActionRetired, ChangedByID: adminID}
+func auditRetired(adminID uint) func(model.Topic) (model.AuditLog, error) {
+	return func(retired model.Topic) (model.AuditLog, error) {
+		return model.AuditLog{EntityType: model.AuditEntityTopic, EntityID: retired.ID, Action: model.AuditActionRetired, ChangedByID: adminID}, nil
 	}
 }
 
@@ -274,4 +275,21 @@ func TestTopicRepository_Retire_DoesNotRevertOnALaterRename(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotNil(t, renamed.RetiredAt, "renaming a retired Topic keeps it retired")
+}
+
+func TestTopicRepository_Create_RollsBackWhenBuildingTheAuditRowFails(t *testing.T) {
+	tx, rollback := beginTx(t)
+	defer rollback()
+	repo := repository.NewTopicRepository(tx)
+	boom := errors.New("cannot build audit")
+
+	_, err := repo.Create(context.Background(), model.Topic{Slug: "security", Name: "Security"},
+		func(model.Topic) (model.AuditLog, error) { return model.AuditLog{}, boom })
+
+	require.ErrorIs(t, err, boom)
+	all, listErr := repo.ListAll(context.Background())
+	require.NoError(t, listErr)
+	for _, topic := range all {
+		assert.NotEqual(t, "security", topic.Slug)
+	}
 }

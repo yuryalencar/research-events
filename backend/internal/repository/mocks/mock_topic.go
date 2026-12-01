@@ -43,7 +43,7 @@ func (m *MockTopicRepository) EXPECT() *MockTopicRepositoryMockRecorder {
 }
 
 // Create mocks base method.
-func (m *MockTopicRepository) Create(ctx context.Context, topic model.Topic, auditFor func(model.Topic) model.AuditLog) (model.Topic, error) {
+func (m *MockTopicRepository) Create(ctx context.Context, topic model.Topic, auditFor func(model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Create", ctx, topic, auditFor)
 	ret0, _ := ret[0].(model.Topic)
@@ -103,7 +103,7 @@ func (mr *MockTopicRepositoryMockRecorder) ListAll(ctx any) *gomock.Call {
 }
 
 // Rename mocks base method.
-func (m *MockTopicRepository) Rename(ctx context.Context, id uint, name string, auditFor func(model.Topic, model.Topic) model.AuditLog) (model.Topic, error) {
+func (m *MockTopicRepository) Rename(ctx context.Context, id uint, name string, auditFor func(model.Topic, model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Rename", ctx, id, name, auditFor)
 	ret0, _ := ret[0].(model.Topic)
@@ -118,7 +118,7 @@ func (mr *MockTopicRepositoryMockRecorder) Rename(ctx, id, name, auditFor any) *
 }
 
 // Retire mocks base method.
-func (m *MockTopicRepository) Retire(ctx context.Context, id uint, at time.Time, auditFor func(model.Topic) model.AuditLog) (model.Topic, error) {
+func (m *MockTopicRepository) Retire(ctx context.Context, id uint, at time.Time, auditFor func(model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Retire", ctx, id, at, auditFor)
 	ret0, _ := ret[0].(model.Topic)

@@ -68,10 +68,11 @@ func TestAdminTopicHandler_List_IncludesRetiredTopics(t *testing.T) {
 func TestAdminTopicHandler_Create_DerivesSlugAndPassesAnAuditBuilder(t *testing.T) {
 	f := newTopicHandlerFixture(t)
 	f.topics.EXPECT().Create(gomock.Any(), model.Topic{Slug: "machine-learning", Name: "Machine Learning"}, gomock.Any()).
-		DoAndReturn(func(_ any, topic model.Topic, auditFor func(model.Topic) model.AuditLog) (model.Topic, error) {
+		DoAndReturn(func(_ any, topic model.Topic, auditFor func(model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 			created := model.Topic{ID: 9, Slug: topic.Slug, Name: topic.Name}
 			// The repository persists this row in the same transaction as the Topic.
-			a := auditFor(created)
+			a, err := auditFor(created)
+			require.NoError(t, err)
 			assert.Equal(t, model.AuditEntityTopic, a.EntityType)
 			assert.Equal(t, model.AuditActionCreated, a.Action)
 			assert.Equal(t, uint(9), a.EntityID)
@@ -93,6 +94,7 @@ func TestAdminTopicHandler_Create_InvalidInput_Returns400(t *testing.T) {
 		"missing name":   `{}`,
 		"malformed JSON": `{`,
 		"no letters":     `{"name":"!!!"}`,
+		"slug too long":  `{"name":"` + strings.Repeat("a", 101) + `"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newTopicHandlerFixture(t) // no repo calls expected
@@ -119,10 +121,11 @@ func TestAdminTopicHandler_Create_DuplicateName_Returns409(t *testing.T) {
 func TestAdminTopicHandler_Rename_PassesAnAuditBuilderWithBeforeAndAfter(t *testing.T) {
 	f := newTopicHandlerFixture(t)
 	f.topics.EXPECT().Rename(gomock.Any(), uint(4), "Cyber Security", gomock.Any()).
-		DoAndReturn(func(_ any, _ uint, _ string, auditFor func(before, after model.Topic) model.AuditLog) (model.Topic, error) {
+		DoAndReturn(func(_ any, _ uint, _ string, auditFor func(before, after model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 			before := model.Topic{ID: 4, Slug: "security", Name: "Security"}
 			after := model.Topic{ID: 4, Slug: "security", Name: "Cyber Security"}
-			a := auditFor(before, after)
+			a, err := auditFor(before, after)
+			require.NoError(t, err)
 			assert.Equal(t, model.AuditActionUpdated, a.Action)
 			assert.JSONEq(t, `{"name":{"before":"Security","after":"Cyber Security"}}`, string(a.Diff))
 			return after, nil
@@ -165,9 +168,10 @@ func TestAdminTopicHandler_Rename_Failures(t *testing.T) {
 func TestAdminTopicHandler_Retire_PassesAnAuditBuilder(t *testing.T) {
 	f := newTopicHandlerFixture(t)
 	f.topics.EXPECT().Retire(gomock.Any(), uint(4), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ any, _ uint, at time.Time, auditFor func(model.Topic) model.AuditLog) (model.Topic, error) {
+		DoAndReturn(func(_ any, _ uint, at time.Time, auditFor func(model.Topic) (model.AuditLog, error)) (model.Topic, error) {
 			retired := model.Topic{ID: 4, Slug: "security", Name: "Security", RetiredAt: &at}
-			a := auditFor(retired)
+			a, err := auditFor(retired)
+			require.NoError(t, err)
 			assert.Equal(t, model.AuditActionRetired, a.Action)
 			assert.Equal(t, uint(4), a.EntityID)
 			return retired, nil

@@ -274,7 +274,7 @@ cd frontend && BACKEND_URL=http://localhost:8080 pnpm dev
 make migrate-test-up   # keep the test DB migrated (never `make migrate-up` with a production DATABASE_URL exported)
 ```
 
-**Development logins:** two users exist only in the local test database: `dev@research-events.test` (role `admin`) and `dev-moderator@research-events.test` (role `moderator`, for 403 checks). Their passwords and the DB URL are in the git-ignored **`.test-user`** file at the repo root — read it from there; never commit it or copy the password into docs, chat or code. Use these users for manual testing, `/demo` recordings and browser checks. If the file or user is missing, recreate it: insert an admin into `postgres_test` with a bcrypt (cost 12) hash and rewrite `.test-user`.
+**Development logins:** two users exist only in the local test database: `dev@research-events.test` (role `admin`) and `dev-moderator@research-events.test` (role `moderator`, for 403 checks). Their passwords and the DB URL are in the git-ignored **`.test-user`** file at the repo root — read it from there; never commit it or copy the password into docs, chat or code. Use these users for manual testing, `/demo` recordings and browser checks. Manual testing and `/demo` runs write real rows into this database, while repository and API tests expect only the two seeded Topics and run inside rolled-back transactions — **delete demo data when you are done** (e.g. extra `topics` rows and their `audit_logs`), or tests that create the same Topic will fail. If the file or user is missing, recreate it: insert an admin into `postgres_test` with a bcrypt (cost 12) hash and rewrite `.test-user`.
 
 ---
 

@@ -2,8 +2,8 @@
 
 import type { JSX } from "react"
 import { useTranslations, useLocale } from "next-intl"
-import { useRouter } from "next/navigation"
 
+import { useAuthRedirect } from "@/hooks/useAuthRedirect"
 import { useSessionGuard } from "@/hooks/useSessionGuard"
 import { RegisterUserForm } from "@/components/manage/users/RegisterUserForm"
 
@@ -12,7 +12,7 @@ import { RegisterUserForm } from "@/components/manage/users/RegisterUserForm"
 export default function AdminRegisterUserPage(): JSX.Element {
   const t = useTranslations("manage")
   const locale = useLocale()
-  const router = useRouter()
+  const handleAuthError = useAuthRedirect()
   const { user } = useSessionGuard("admin")
 
   if (!user) {
@@ -21,11 +21,6 @@ export default function AdminRegisterUserPage(): JSX.Element {
         <p className="text-sm text-muted-foreground">{t("dashboard.loading")}</p>
       </main>
     )
-  }
-
-  function handleAuthError(): void {
-    localStorage.removeItem("manage_user")
-    router.replace(`/${locale}/manage`)
   }
 
   return (

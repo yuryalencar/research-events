@@ -7,13 +7,7 @@ import { useLocale } from "next-intl"
 import { validateSession } from "@/lib/api/users"
 import type { SessionUser } from "@/lib/api/users"
 import { ApiError } from "@/lib/api/client"
-
-// --- Constants ---
-
-// Codes that confirm the session is fully gone — both access and refresh tokens
-// are invalid. Any of these after apiPrivateRequest's automatic refresh attempt
-// means the user must re-authenticate.
-const AUTH_ERROR_CODES = new Set(["TOKEN_MISSING", "TOKEN_EXPIRED", "TOKEN_INVALID"])
+import { isAuthErrorCode } from "@/lib/api/authCodes"
 
 // --- Types ---
 
@@ -69,7 +63,7 @@ function useSessionGuard(requiredRole: string): UseSessionGuardReturn {
       // auth error here and redirect to login.
       void validateSession().catch((err: unknown) => {
         if (cancelled) return
-        if (err instanceof ApiError && AUTH_ERROR_CODES.has(err.code)) {
+        if (err instanceof ApiError && isAuthErrorCode(err.code)) {
           redirectToLogin()
         }
       })

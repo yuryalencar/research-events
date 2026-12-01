@@ -5,9 +5,7 @@ import { handleApiError } from "@/lib/api/errors"
 import { ApiError } from "@/lib/api/client"
 import { checkPasswordComplexity } from "@/lib/utils"
 import type { PasswordComplexity } from "@/lib/utils"
-
-// Codes that mean the session is gone (not just a bad request) — warrant a redirect to login.
-const AUTH_ERROR_CODES = new Set(["TOKEN_MISSING", "TOKEN_EXPIRED", "TOKEN_INVALID"])
+import { isAuthErrorCode } from "@/lib/api/authCodes"
 
 type UpdatePasswordPhase = "idle" | "submitting" | "success"
 
@@ -80,7 +78,7 @@ function useUpdatePassword(t: (key: string) => string, onAuthError?: () => void)
     } catch (err) {
       handleApiError(err, t)
       setPhase("idle")
-      if (err instanceof ApiError && AUTH_ERROR_CODES.has(err.code)) {
+      if (err instanceof ApiError && isAuthErrorCode(err.code)) {
         onAuthError?.()
       }
     }

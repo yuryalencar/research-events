@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl"
 
 import { Badge } from "@/components/ui/badge"
 import { useAdminTopics } from "@/hooks/useAdminTopics"
+import { MAX_TOPIC_NAME_LENGTH } from "@/lib/constants"
 import type { Topic } from "@/types/api"
 
 // --- Types & Props ---
@@ -74,7 +75,7 @@ function TopicManagePage({ locale, onAuthError }: TopicManagePageProps): JSX.Ele
           <input
             id="new-topic-name"
             value={newName}
-            maxLength={255}
+            maxLength={MAX_TOPIC_NAME_LENGTH}
             placeholder={t("createPlaceholder")}
             onChange={(e) => {
               setNewName(e.target.value)
@@ -149,7 +150,7 @@ function TopicRow({ topic, isSaving, onRename, onAskRetire, onStartEdit }: Topic
           <input
             aria-label={t("renameButton")}
             value={draft}
-            maxLength={255}
+            maxLength={MAX_TOPIC_NAME_LENGTH}
             onChange={(e) => setDraft(e.target.value)}
             className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />

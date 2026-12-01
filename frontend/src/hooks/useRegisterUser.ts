@@ -6,6 +6,7 @@ import { errorMessageKey } from "@/lib/api/errors"
 import { ApiError } from "@/lib/api/client"
 import type { RegisterAdminUserResult } from "@/types/api"
 import type { PasswordComplexity } from "@/lib/utils"
+import { isAuthErrorCode } from "@/lib/api/authCodes"
 
 // --- Types ---
 
@@ -37,9 +38,6 @@ interface UseRegisterUserReturn {
   submit: () => Promise<void>
   reset: () => void
 }
-
-// Codes that indicate a dead session — warrant a redirect to login.
-const AUTH_ERROR_CODES = new Set(["TOKEN_MISSING", "TOKEN_EXPIRED", "TOKEN_INVALID"])
 
 // --- Hook ---
 
@@ -99,7 +97,7 @@ function useRegisterUser(onAuthError: () => void): UseRegisterUserReturn {
       )
       setError(key)
       setPhase("error")
-      if (err instanceof ApiError && AUTH_ERROR_CODES.has(err.code)) {
+      if (err instanceof ApiError && isAuthErrorCode(err.code)) {
         onAuthError()
       }
     }

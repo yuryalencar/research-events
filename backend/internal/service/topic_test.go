@@ -54,6 +54,17 @@ func TestTopicSlug(t *testing.T) {
 		})
 	}
 
+	t.Run("rejects a name whose slug would exceed the 100-character column", func(t *testing.T) {
+		_, err := service.TopicSlug(strings.Repeat("a", 101))
+		assert.Error(t, err)
+	})
+
+	t.Run("accepts a name whose slug is exactly 100 characters", func(t *testing.T) {
+		got, err := service.TopicSlug(strings.Repeat("a", 100))
+		require.NoError(t, err)
+		assert.Len(t, got, 100)
+	})
+
 	t.Run("rejects a name with no letters or digits", func(t *testing.T) {
 		_, err := service.TopicSlug("!!!")
 		assert.Error(t, err)
@@ -64,7 +75,8 @@ func TestTopicSlug(t *testing.T) {
 
 func TestBuildTopicAuditLog(t *testing.T) {
 	t.Run("created records the new name and slug", func(t *testing.T) {
-		got := service.BuildTopicCreatedAuditLog(7, 1, "Security", "security")
+		got, err := service.BuildTopicCreatedAuditLog(7, 1, "Security", "security")
+		require.NoError(t, err)
 
 		assert.Equal(t, model.AuditEntityTopic, got.EntityType)
 		assert.Equal(t, model.AuditActionCreated, got.Action)
@@ -74,7 +86,8 @@ func TestBuildTopicAuditLog(t *testing.T) {
 	})
 
 	t.Run("renamed records before and after", func(t *testing.T) {
-		got := service.BuildTopicRenamedAuditLog(7, 1, "Security", "Cyber Security")
+		got, err := service.BuildTopicRenamedAuditLog(7, 1, "Security", "Cyber Security")
+		require.NoError(t, err)
 
 		assert.Equal(t, model.AuditEntityTopic, got.EntityType)
 		assert.Equal(t, model.AuditActionUpdated, got.Action)
@@ -82,7 +95,8 @@ func TestBuildTopicAuditLog(t *testing.T) {
 	})
 
 	t.Run("retired uses the retired action", func(t *testing.T) {
-		got := service.BuildTopicRetiredAuditLog(7, 1, "Security")
+		got, err := service.BuildTopicRetiredAuditLog(7, 1, "Security")
+		require.NoError(t, err)
 
 		assert.Equal(t, model.AuditEntityTopic, got.EntityType)
 		assert.Equal(t, model.AuditActionRetired, got.Action)

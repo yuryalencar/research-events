@@ -14,4 +14,7 @@ const TIERS: readonly string[] = ["A*", "A", "B", "C", "unranked"]
 // an Event carries between 1 and MAX_TOPICS Topics.
 const MAX_TOPICS = 5
 
-export { APP_VERSION, GITHUB_REPO_URL, GITHUB_PROFILE_URL, ADMIN_EMAIL, MIN_FILTER_YEAR, TIERS, MAX_TOPICS }
+// MAX_TOPIC_NAME_LENGTH mirrors maxTopicNameLength in backend/internal/service/topic.go.
+const MAX_TOPIC_NAME_LENGTH = 255
+
+export { APP_VERSION, GITHUB_REPO_URL, GITHUB_PROFILE_URL, ADMIN_EMAIL, MIN_FILTER_YEAR, TIERS, MAX_TOPICS, MAX_TOPIC_NAME_LENGTH }
