@@ -17,7 +17,6 @@ import (
 // net/http or httptest.
 type RawListEventsQuery struct {
 	Year               string
-	Domain             string
 	Country            string
 	Status             string
 	Tier               string
@@ -33,7 +32,6 @@ type RawListEventsQuery struct {
 // specs/backend/events-list.yaml.
 type ListEventsInput struct {
 	Year               *int
-	Domain             *string
 	Country            *string
 	Status             model.EventStatus
 	Tier               *string
@@ -87,14 +85,6 @@ func ValidateListEventsQuery(raw RawListEventsQuery, currentYear int) (ListEvent
 		status = parsed
 	}
 
-	var domain *string
-	if raw.Domain != "" {
-		if !allowedDomains[raw.Domain] {
-			return ListEventsInput{}, fmt.Errorf("domain %q is not a recognized domain", raw.Domain)
-		}
-		domain = &raw.Domain
-	}
-
 	var country *string
 	if raw.Country != "" {
 		country = &raw.Country
@@ -130,7 +120,6 @@ func ValidateListEventsQuery(raw RawListEventsQuery, currentYear int) (ListEvent
 	if paginationOff {
 		return ListEventsInput{
 			Year:               year,
-			Domain:             domain,
 			Country:            country,
 			Status:             status,
 			Tier:               tier,
@@ -161,7 +150,6 @@ func ValidateListEventsQuery(raw RawListEventsQuery, currentYear int) (ListEvent
 
 	return ListEventsInput{
 		Year:               year,
-		Domain:             domain,
 		Country:            country,
 		Status:             status,
 		Tier:               tier,

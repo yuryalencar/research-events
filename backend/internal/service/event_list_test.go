@@ -26,7 +26,6 @@ func TestValidateListEventsQuery_NoParams_ReturnsDefaults(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.Year)
 	assert.Equal(t, model.EventStatusApproved, got.Status)
-	assert.Nil(t, got.Domain)
 	assert.Nil(t, got.Country)
 	assert.Nil(t, got.Tier)
 	assert.Nil(t, got.FirstDeadlineMonth)
@@ -85,23 +84,6 @@ func TestValidateListEventsQuery_StatusOverride(t *testing.T) {
 func TestValidateListEventsQuery_InvalidStatus_ReturnsError(t *testing.T) {
 	// Spec: events-list.yaml border_case "?status=foo (not in enum) → 400 VALIDATION_ERROR"
 	_, err := service.ValidateListEventsQuery(service.RawListEventsQuery{Status: "foo"}, currentYear)
-
-	require.Error(t, err)
-}
-
-// --- Domain ---
-
-func TestValidateListEventsQuery_DomainOverride(t *testing.T) {
-	got, err := service.ValidateListEventsQuery(service.RawListEventsQuery{Domain: "computer_science"}, currentYear)
-
-	require.NoError(t, err)
-	require.NotNil(t, got.Domain)
-	assert.Equal(t, "computer_science", *got.Domain)
-}
-
-func TestValidateListEventsQuery_InvalidDomain_ReturnsError(t *testing.T) {
-	// Spec: events-list.yaml border_case "?domain=foo (not in enum) → 400 VALIDATION_ERROR"
-	_, err := service.ValidateListEventsQuery(service.RawListEventsQuery{Domain: "medicine"}, currentYear)
 
 	require.Error(t, err)
 }

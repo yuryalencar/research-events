@@ -34,7 +34,7 @@ type submitEventRequest struct {
 	StartDate  string            `json:"start_date"`
 	EndDate    string            `json:"end_date"`
 	WebsiteURL string            `json:"website_url"`
-	Domain     string            `json:"domain"`
+	Topics     []string          `json:"topics"`
 	Tier       string            `json:"tier"`
 	Submitter  submitterRequest  `json:"submitter"`
 	Deadlines  []deadlineRequest `json:"deadlines"`
@@ -116,6 +116,10 @@ func (h *EventHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	event, deadlines, submitter := service.BuildSubmission(input)
 
 	created, err := h.eventRepo.Submit(r.Context(), event, deadlines, submitter)
+	if errors.Is(err, repository.ErrUnknownTopic) {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
 	if err != nil {
 		h.logger.Error("failed to submit event", "slug", input.Slug, "error", err)
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")
@@ -159,7 +163,6 @@ func (h *EventHandler) List(w http.ResponseWriter, r *http.Request) {
 func toRawListEventsQuery(q url.Values) service.RawListEventsQuery {
 	return service.RawListEventsQuery{
 		Year:               q.Get("year"),
-		Domain:             q.Get("domain"),
 		Country:            q.Get("country"),
 		Status:             q.Get("status"),
 		Tier:               q.Get("tier"),
@@ -187,7 +190,6 @@ func toListEventsFilter(input service.ListEventsInput) repository.ListEventsFilt
 	return repository.ListEventsFilter{
 		Year:               input.Year,
 		Status:             input.Status,
-		Domain:             input.Domain,
 		Country:            input.Country,
 		Tier:               input.Tier,
 		FirstDeadlineMonth: input.FirstDeadlineMonth,
@@ -225,7 +227,7 @@ func toSubmitEventInput(req submitEventRequest) (service.SubmitEventInput, error
 		StartDate:  startDate,
 		EndDate:    endDate,
 		WebsiteURL: req.WebsiteURL,
-		Domain:     req.Domain,
+		Topics:     req.Topics,
 		Tier:       req.Tier,
 		Submitter: service.SubmitterInput{
 			Name:  req.Submitter.Name,
@@ -268,7 +270,7 @@ type eventResponse struct {
 	StartDate  string             `json:"start_date"`
 	EndDate    string             `json:"end_date"`
 	WebsiteURL string             `json:"website_url"`
-	Domain     string             `json:"domain"`
+	Topics     []topicResponse    `json:"topics"`
 	Tier       string             `json:"tier"`
 	Status     string             `json:"status"`
 	CreatedBy  userResponse       `json:"created_by"`
@@ -289,7 +291,7 @@ func toEventResponse(e model.Event) eventResponse {
 		StartDate:  e.StartDate.Format(dateLayout),
 		EndDate:    e.EndDate.Format(dateLayout),
 		WebsiteURL: e.WebsiteURL,
-		Domain:     e.Domain,
+		Topics:     toTopicResponses(e.Topics),
 		Tier:       e.Tier,
 		Status:     string(e.Status),
 		CreatedBy: userResponse{
@@ -342,7 +344,7 @@ type eventListItemResponse struct {
 	StartDate     string             `json:"start_date"`
 	EndDate       string             `json:"end_date"`
 	WebsiteURL    string             `json:"website_url"`
-	Domain        string             `json:"domain"`
+	Topics        []topicResponse    `json:"topics"`
 	Status        string             `json:"status"`
 	Tier          string             `json:"tier"`
 	Year          int                `json:"year"`
@@ -367,7 +369,7 @@ func toEventListItemResponse(e model.Event) eventListItemResponse {
 		StartDate:  e.StartDate.Format(dateLayout),
 		EndDate:    e.EndDate.Format(dateLayout),
 		WebsiteURL: e.WebsiteURL,
-		Domain:     e.Domain,
+		Topics:     toTopicResponses(e.Topics),
 		Status:     string(e.Status),
 		Tier:       e.Tier,
 		Year:       e.Year,

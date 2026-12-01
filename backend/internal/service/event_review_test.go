@@ -35,7 +35,7 @@ func approvedEvent() model.Event {
 		StartDate:       time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:         time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
 		WebsiteURL:      "https://models2026.example.org",
-		Domain:          "computer_science",
+		Topics:          []model.Topic{{ID: 1, Slug: "computer-science", Name: "Computer Science"}},
 		Tier:            "A",
 		Status:          model.EventStatusApproved,
 		Year:            2026,
@@ -172,7 +172,7 @@ func TestApplyReview_PartialEdits_OnlyOverridesProvidedFields(t *testing.T) {
 	assert.True(t, existing.StartDate.Equal(updated.StartDate))
 	assert.True(t, existing.EndDate.Equal(updated.EndDate))
 	assert.Equal(t, existing.WebsiteURL, updated.WebsiteURL)
-	assert.Equal(t, existing.Domain, updated.Domain)
+	assert.Equal(t, existing.Topics, updated.Topics)
 	assert.Equal(t, existing.Tier, updated.Tier)
 	assert.Equal(t, existing.Year, updated.Year)
 }
@@ -286,14 +286,15 @@ func TestValidateEditedEvent_InvalidWebsiteURL_ReturnsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "website_url must be a valid http or https URL")
 }
 
-func TestValidateEditedEvent_UnrecognizedDomain_ReturnsError(t *testing.T) {
+func TestValidateEditedEvent_NoTopics_ReturnsError(t *testing.T) {
+	// Ticket #2: an Event always keeps at least one Topic, even when edited in review.
 	event := approvedEvent()
-	event.Domain = "medicine"
+	event.Topics = nil
 
 	err := service.ValidateEditedEvent(event)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "is not a recognized domain")
+	assert.Contains(t, err.Error(), "between 1 and 5")
 }
 
 func TestValidateEditedEvent_UnrecognizedTier_ReturnsError(t *testing.T) {
@@ -384,7 +385,7 @@ func TestBuildReviewAuditLog_DiffOmitsUnchangedFields(t *testing.T) {
 	assert.NotContains(t, diff, "country")
 	assert.NotContains(t, diff, "city")
 	assert.NotContains(t, diff, "website_url")
-	assert.NotContains(t, diff, "domain")
+	assert.NotContains(t, diff, "topics")
 	assert.NotContains(t, diff, "tier")
 	assert.NotContains(t, diff, "start_date")
 	assert.NotContains(t, diff, "end_date")

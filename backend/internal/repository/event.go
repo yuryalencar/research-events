@@ -5,6 +5,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"gorm.io/gorm"
 
@@ -21,7 +22,7 @@ type EventRepository interface {
 	// event's slug is free for reuse (see events-submit.yaml).
 	FindActiveBySlug(ctx context.Context, slug string) (model.Event, error)
 
-	// Submit persists a new Event (with its Deadlines) and writes the audit
+	// Submit persists a new Event (with its Deadlines and Topics) and writes the audit
 	// trail for the submission, all within a single transaction.
 	//
 	// submitter is looked up by email: if a User with that email already exists
@@ -90,7 +91,6 @@ type EventRepository interface {
 type ListEventsFilter struct {
 	Year    *int // nil = no year constraint; non-nil = events.year >= *Year
 	Status  model.EventStatus
-	Domain  *string
 	Country *string
 	Tier    *string
 	BBox    *BBoxFilter
@@ -144,6 +144,12 @@ func (r *eventRepository) Submit(ctx context.Context, event model.Event, deadlin
 			return err
 		}
 
+		topics, err := resolveTopics(tx, event.Topics)
+		if err != nil {
+			return err
+		}
+		event.Topics = topics
+
 		event.CreatedByID = user.ID
 		event.LastUpdatedByID = user.ID
 		for i := range deadlines {
@@ -153,7 +159,9 @@ func (r *eventRepository) Submit(ctx context.Context, event model.Event, deadlin
 
 		// Creating event with Deadlines set inserts both in this transaction —
 		// GORM populates event.ID and each deadline's EventID/ID automatically.
-		if err := tx.Create(&event).Error; err != nil {
+		// Omit("Topics.*") links the existing Topic rows through event_topics
+		// without trying to re-insert the topics themselves.
+		if err := tx.Omit("Topics.*").Create(&event).Error; err != nil {
 			return err
 		}
 
@@ -203,9 +211,6 @@ func applyListEventsFilters(db *gorm.DB, filter ListEventsFilter) *gorm.DB {
 	db = db.Where("status = ?", filter.Status)
 	if filter.Year != nil {
 		db = db.Where("year >= ?", *filter.Year)
-	}
-	if filter.Domain != nil {
-		db = db.Where("domain = ?", *filter.Domain)
 	}
 	if filter.Country != nil {
 		db = db.Where("LOWER(country) = LOWER(?)", *filter.Country)
@@ -264,7 +269,38 @@ func preloadEventAssociations(db *gorm.DB) *gorm.DB {
 	return db.
 		Preload("CreatedBy").
 		Preload("LastUpdatedBy").
+		Preload("Topics").
 		Preload("Deadlines", "is_active = ? OR superseded_by_id IS NOT NULL", true)
+}
+
+// resolveTopics replaces slug-only Topic stubs with the stored Topic rows, inside
+// tx so the lookup and the write that follows see the same data. It returns
+// ErrUnknownTopic (wrapping the offending slug) if any slug has no row.
+func resolveTopics(tx *gorm.DB, stubs []model.Topic) ([]model.Topic, error) {
+	slugs := make([]string, 0, len(stubs))
+	for _, stub := range stubs {
+		slugs = append(slugs, stub.Slug)
+	}
+
+	var found []model.Topic
+	if err := tx.Where("slug IN ?", slugs).Find(&found).Error; err != nil {
+		return nil, err
+	}
+
+	bySlug := make(map[string]model.Topic, len(found))
+	for _, topic := range found {
+		bySlug[topic.Slug] = topic
+	}
+
+	resolved := make([]model.Topic, 0, len(stubs))
+	for _, stub := range stubs {
+		topic, ok := bySlug[stub.Slug]
+		if !ok {
+			return nil, fmt.Errorf("%w: %q", ErrUnknownTopic, stub.Slug)
+		}
+		resolved = append(resolved, topic)
+	}
+	return resolved, nil
 }
 
 // findOrCreateSubmitter looks up a User by email within tx. If found, its name is

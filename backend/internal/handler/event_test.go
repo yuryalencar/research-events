@@ -32,7 +32,7 @@ func validSubmitBody() map[string]any {
 		"start_date":  "2026-09-21",
 		"end_date":    "2026-09-25",
 		"website_url": "https://models2026.example.org",
-		"domain":      "computer_science",
+		"topics":      []string{"computer-science"},
 		"submitter": map[string]any{
 			"name":  "Ana Silva",
 			"email": "ana@example.com",
@@ -387,14 +387,14 @@ func TestEventHandler_Submit_InvalidTier_ReturnsValidationError(t *testing.T) {
 	assert.Equal(t, "VALIDATION_ERROR", responseCode(t, rec))
 }
 
-func TestEventHandler_Submit_InvalidDomain_ReturnsValidationError(t *testing.T) {
+func TestEventHandler_Submit_NoTopics_ReturnsValidationError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	repo := mocks.NewMockEventRepository(ctrl)
 
 	h := handler.NewEventHandler(repo, testLogger)
 	body := validSubmitBody()
-	body["domain"] = "medicine"
+	body["topics"] = []string{}
 	rec := httptest.NewRecorder()
 
 	h.Submit(rec, submitReq(t, body))

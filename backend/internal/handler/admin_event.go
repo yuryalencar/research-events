@@ -45,7 +45,6 @@ type eventEditRequest struct {
 	StartDate  *string  `json:"start_date"`
 	EndDate    *string  `json:"end_date"`
 	WebsiteURL *string  `json:"website_url"`
-	Domain     *string  `json:"domain"`
 	Tier       *string  `json:"tier"`
 }
 
@@ -184,7 +183,6 @@ func toEventEditInput(req *eventEditRequest) (*service.EventEditInput, error) {
 		Latitude:   req.Latitude,
 		Longitude:  req.Longitude,
 		WebsiteURL: req.WebsiteURL,
-		Domain:     req.Domain,
 		Tier:       req.Tier,
 	}
 

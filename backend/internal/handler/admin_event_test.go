@@ -65,7 +65,7 @@ func existingEvent() model.Event {
 		StartDate:       time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
 		EndDate:         time.Date(2026, 5, 18, 0, 0, 0, 0, time.UTC),
 		WebsiteURL:      "https://icse2026.example.org",
-		Domain:          "computer_science",
+		Topics:          []model.Topic{{ID: 1, Slug: "computer-science", Name: "Computer Science"}},
 		Tier:            "A",
 		Status:          model.EventStatusPending,
 		Year:            2026,

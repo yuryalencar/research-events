@@ -23,8 +23,8 @@ type SubmitEventInput struct {
 	StartDate  time.Time
 	EndDate    time.Time
 	WebsiteURL string
-	Domain     string
-	Tier       string // optional; "" normalizes to "unranked" (see normalizeTier)
+	Topics     []string // Topic slugs, 1 to maxTopicsPerEvent, unique
+	Tier       string   // optional; "" normalizes to "unranked" (see normalizeTier)
 	Submitter  SubmitterInput
 	Deadlines  []DeadlineInput
 }
@@ -37,12 +37,9 @@ type SubmitterInput struct {
 
 // --- Package-level validation data ---
 
-// allowedDomains lists the currently accepted values for SubmitEventInput.Domain.
-// domain is an extensible enum (see CLAUDE.md) — new values are added here only,
-// never as a DB CHECK constraint.
-var allowedDomains = map[string]bool{
-	"computer_science": true,
-}
+// maxTopicsPerEvent caps how many Topics one Event can carry, so a submission
+// cannot tag itself with every research area to show up in every filter.
+const maxTopicsPerEvent = 5
 
 // allowedTiers mirrors the events_tier_check CHECK constraint in
 // migrations/006_add_tier_to_events.sql — this is a closed enum.
@@ -81,7 +78,7 @@ func ValidateSubmitEventInput(input SubmitEventInput) error {
 		StartDate:  input.StartDate,
 		EndDate:    input.EndDate,
 		WebsiteURL: input.WebsiteURL,
-		Domain:     input.Domain,
+		Topics:     input.Topics,
 		Tier:       normalizeTier(input.Tier),
 	}); err != nil {
 		return err
@@ -113,7 +110,7 @@ func BuildEventFromInput(input SubmitEventInput) model.Event {
 		StartDate:  input.StartDate,
 		EndDate:    input.EndDate,
 		WebsiteURL: input.WebsiteURL,
-		Domain:     input.Domain,
+		Topics:     topicStubsFromSlugs(input.Topics),
 		Tier:       normalizeTier(input.Tier),
 		Status:     model.EventStatusPending,
 		Year:       input.StartDate.Year(),
@@ -175,7 +172,7 @@ type eventFieldsInput struct {
 	StartDate  time.Time
 	EndDate    time.Time
 	WebsiteURL string
-	Domain     string
+	Topics     []string
 	Tier       string
 }
 
@@ -212,13 +209,50 @@ func validateEventFields(f eventFieldsInput) error {
 	if !isValidWebsiteURL(f.WebsiteURL) {
 		return fmt.Errorf("website_url must be a valid http or https URL")
 	}
-	if !allowedDomains[f.Domain] {
-		return fmt.Errorf("domain %q is not a recognized domain", f.Domain)
+	if err := validateTopicSlugs(f.Topics); err != nil {
+		return err
 	}
 	if !allowedTiers[f.Tier] {
 		return fmt.Errorf("tier %q is not a recognized tier", f.Tier)
 	}
 	return nil
+}
+
+// FP: pure function
+// validateTopicSlugs checks only the SHAPE of a Topic list — count, blanks and
+// duplicates — using nothing but its argument. Whether each slug exists is a
+// database fact, so that check lives in the repository (inside the same
+// transaction as the write). Keeping the two apart means this rule is testable
+// as plain input -> output, and the existence check can never go stale between
+// "look up" and "save".
+func validateTopicSlugs(slugs []string) error {
+	if len(slugs) < 1 || len(slugs) > maxTopicsPerEvent {
+		return fmt.Errorf("topics must contain between 1 and %d items", maxTopicsPerEvent)
+	}
+	seen := make(map[string]bool, len(slugs))
+	for _, slug := range slugs {
+		if slug == "" {
+			return fmt.Errorf("topics must not contain empty values")
+		}
+		if seen[slug] {
+			return fmt.Errorf("topics must not contain duplicates: %q", slug)
+		}
+		seen[slug] = true
+	}
+	return nil
+}
+
+// FP: pure function
+// topicStubsFromSlugs turns Topic slugs into model.Topic values that carry only
+// the slug. The repository resolves them to real rows (ID, Name) when it saves.
+// Pure: a new slice is built, the input slice is never modified, and the same
+// slugs always give the same stubs.
+func topicStubsFromSlugs(slugs []string) []model.Topic {
+	topics := make([]model.Topic, 0, len(slugs))
+	for _, slug := range slugs {
+		topics = append(topics, model.Topic{Slug: slug})
+	}
+	return topics
 }
 
 // FP: pure function

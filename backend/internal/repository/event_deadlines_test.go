@@ -723,8 +723,8 @@ func TestAuditLog_BatchDeadlinesAddedAction_IsAllowedByConstraint(t *testing.T) 
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://models2026.example.org", Domain: "computer_science",
-		Status: model.EventStatusApproved, Year: 2026,
+		WebsiteURL: "https://models2026.example.org",
+		Status:     model.EventStatusApproved, Year: 2026,
 		CreatedByID: user.ID, LastUpdatedByID: user.ID,
 	}
 	require.NoError(t, tx.Create(&event).Error)
@@ -758,8 +758,8 @@ func TestAuditLog_DeadlineCancelledAction_IsAllowedByConstraint(t *testing.T) {
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://models2026.example.org", Domain: "computer_science",
-		Status: model.EventStatusApproved, Year: 2026,
+		WebsiteURL: "https://models2026.example.org",
+		Status:     model.EventStatusApproved, Year: 2026,
 		CreatedByID: user.ID, LastUpdatedByID: user.ID,
 	}
 	require.NoError(t, tx.Create(&event).Error)

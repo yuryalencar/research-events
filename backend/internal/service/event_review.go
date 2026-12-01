@@ -24,7 +24,6 @@ type EventEditInput struct {
 	StartDate  *time.Time
 	EndDate    *time.Time
 	WebsiteURL *string
-	Domain     *string
 	Tier       *string
 }
 
@@ -100,7 +99,7 @@ func ValidateEditedEvent(event model.Event) error {
 		StartDate:  event.StartDate,
 		EndDate:    event.EndDate,
 		WebsiteURL: event.WebsiteURL,
-		Domain:     event.Domain,
+		Topics:     topicSlugs(event.Topics),
 		Tier:       normalizeTier(event.Tier),
 	})
 }
@@ -133,6 +132,18 @@ func BuildReviewAuditLog(existing model.Event, updated model.Event, reviewer mod
 }
 
 // --- Private functions ---
+
+// FP: pure function
+// topicSlugs extracts the slug of each Topic into a new slice. Pure: it reads
+// only its argument and never modifies it, so callers can keep using the
+// original Topics afterwards.
+func topicSlugs(topics []model.Topic) []string {
+	slugs := make([]string, 0, len(topics))
+	for _, topic := range topics {
+		slugs = append(slugs, topic.Slug)
+	}
+	return slugs
+}
 
 // FP: immutability
 // applyEventEdits never mutates existing — it returns a brand new model.Event
@@ -169,9 +180,6 @@ func applyEventEdits(existing model.Event, edits EventEditInput) model.Event {
 	}
 	if edits.WebsiteURL != nil {
 		updated.WebsiteURL = *edits.WebsiteURL
-	}
-	if edits.Domain != nil {
-		updated.Domain = *edits.Domain
 	}
 	if edits.Tier != nil {
 		updated.Tier = *edits.Tier
@@ -223,9 +231,6 @@ func buildReviewDiff(existing, updated model.Event) map[string]any {
 	}
 	if existing.WebsiteURL != updated.WebsiteURL {
 		diff["website_url"] = map[string]any{"before": existing.WebsiteURL, "after": updated.WebsiteURL}
-	}
-	if existing.Domain != updated.Domain {
-		diff["domain"] = map[string]any{"before": existing.Domain, "after": updated.Domain}
 	}
 	if existing.Tier != updated.Tier {
 		diff["tier"] = map[string]any{"before": existing.Tier, "after": updated.Tier}

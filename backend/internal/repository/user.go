@@ -18,6 +18,11 @@ import (
 // Callers compare with errors.Is(err, repository.ErrNotFound) — never check the string.
 var ErrNotFound = errors.New("record not found")
 
+// ErrUnknownTopic is returned when an Event is saved with a Topic slug that has
+// no row in the topics table. Callers detect it with errors.Is — the wrapped
+// message carries the offending slug for the API's 400 response.
+var ErrUnknownTopic = errors.New("topic is not recognized")
+
 // --- Interface ---
 
 // UserRepository defines all persistence operations for the User model.

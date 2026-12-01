@@ -22,9 +22,8 @@ const (
 // Event represents a research conference or event submitted for review.
 //
 // Latitude/Longitude are set directly by the submitter via the Leaflet map picker —
-// never geocoded automatically. Domain is an intentionally open string (no DB CHECK
-// constraint) so new domains can be added without a migration; validation of allowed
-// values happens in the service layer.
+// never geocoded automatically. Topics (the research areas an Event belongs to) live in
+// the admin-managed topics table and are linked through the event_topics join table.
 type Event struct {
 	gorm.Model // embeds ID, CreatedAt, UpdatedAt, DeletedAt (soft delete)
 
@@ -37,7 +36,6 @@ type Event struct {
 	StartDate  time.Time   `gorm:"not null"`
 	EndDate    time.Time   `gorm:"not null"`
 	WebsiteURL string      `gorm:"not null"`
-	Domain     string      `gorm:"not null;index"`
 	Status     EventStatus `gorm:"not null;default:pending;index"`
 	Year       int         `gorm:"not null;index"`
 
@@ -49,6 +47,10 @@ type Event struct {
 	CreatedBy       User `gorm:"foreignKey:CreatedByID"`
 	LastUpdatedByID uint
 	LastUpdatedBy   User `gorm:"foreignKey:LastUpdatedByID"`
+
+	// Topics is a many-to-many association through event_topics. An Event has one
+	// or more Topics; filtering by Topic matches any of them.
+	Topics []Topic `gorm:"many2many:event_topics"`
 
 	// Deadlines is a has-many association — GORM auto-populates EventID and
 	// inserts these rows in the same Create call when set on a new Event.

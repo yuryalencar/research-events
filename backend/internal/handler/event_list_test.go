@@ -43,7 +43,6 @@ type eventListItemResponse struct {
 	StartDate  string  `json:"start_date"`
 	EndDate    string  `json:"end_date"`
 	WebsiteURL string  `json:"website_url"`
-	Domain     string  `json:"domain"`
 	Status     string  `json:"status"`
 	Tier       string  `json:"tier"`
 	Year       int     `json:"year"`
@@ -130,7 +129,6 @@ func TestEventHandler_List_QueryParams_AreParsedAndPassedToFilter(t *testing.T) 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	domain := "computer_science"
 	country := "Brazil"
 	tier := "A"
 	month := 6
@@ -138,7 +136,7 @@ func TestEventHandler_List_QueryParams_AreParsedAndPassedToFilter(t *testing.T) 
 	repo := mocks.NewMockEventRepository(ctrl)
 	repo.EXPECT().ListEvents(gomock.Any(), repository.ListEventsFilter{
 		Year: intPtr(2025), Status: model.EventStatusPending,
-		Domain: &domain, Country: &country, Tier: &tier,
+		Country: &country, Tier: &tier,
 		FirstDeadlineMonth: &month,
 		BBox:               &repository.BBoxFilter{MinLng: -10, MinLat: -5, MaxLng: 10, MaxLat: 5},
 		Page:               2, PageSize: 10,
@@ -147,7 +145,7 @@ func TestEventHandler_List_QueryParams_AreParsedAndPassedToFilter(t *testing.T) 
 	h := handler.NewEventHandler(repo, testLogger)
 	rec := httptest.NewRecorder()
 
-	h.List(rec, listReq("/api/v1/events?year=2025&status=pending&domain=computer_science"+
+	h.List(rec, listReq("/api/v1/events?year=2025&status=pending"+
 		"&country=Brazil&tier=A&first_deadline_month=6&bbox=-10,-5,10,5&page=2&page_size=10"))
 
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -191,8 +189,8 @@ func TestEventHandler_List_MapsEventFieldsIncludingTierYearAndAttribution(t *tes
 		Name: "MODELS", Slug: "MODELS2026", Country: "Brazil", City: "Recife",
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate: startDate, EndDate: endDate,
-		WebsiteURL: "https://models2026.example.org", Domain: "computer_science",
-		Status: model.EventStatusApproved, Year: currentYear, Tier: "A",
+		WebsiteURL: "https://models2026.example.org",
+		Status:     model.EventStatusApproved, Year: currentYear, Tier: "A",
 		CreatedBy:     model.User{Name: "Ana Silva", Email: "ana@example.com"},
 		LastUpdatedBy: model.User{Name: "Bob Souza", Email: "bob@example.com"},
 		Deadlines: []model.Deadline{

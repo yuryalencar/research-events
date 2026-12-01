@@ -30,8 +30,8 @@ func TestEventRepository_FindActiveBySlug_ReturnsEventWhenPending(t *testing.T) 
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://models2026.example.org", Domain: "computer_science",
-		Status: model.EventStatusPending, Year: 2026,
+		WebsiteURL: "https://models2026.example.org",
+		Status:     model.EventStatusPending, Year: 2026,
 		CreatedByID: user.ID, LastUpdatedByID: user.ID,
 	}
 	require.NoError(t, tx.Create(&event).Error)
@@ -56,8 +56,8 @@ func TestEventRepository_FindActiveBySlug_ReturnsEventWhenApproved(t *testing.T)
 		Latitude: 42.36, Longitude: -71.05,
 		StartDate:  time.Date(2027, 5, 10, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2027, 5, 18, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://icse2027.example.org", Domain: "computer_science",
-		Status: model.EventStatusApproved, Year: 2027,
+		WebsiteURL: "https://icse2027.example.org",
+		Status:     model.EventStatusApproved, Year: 2027,
 		CreatedByID: user.ID, LastUpdatedByID: user.ID,
 	}
 	require.NoError(t, tx.Create(&event).Error)
@@ -83,8 +83,8 @@ func TestEventRepository_FindActiveBySlug_ReturnsErrNotFoundWhenOnlyRejected(t *
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://rejected.example.org", Domain: "computer_science",
-		Status: model.EventStatusRejected, Year: 2026,
+		WebsiteURL: "https://rejected.example.org",
+		Status:     model.EventStatusRejected, Year: 2026,
 		CreatedByID: user.ID, LastUpdatedByID: user.ID,
 	}
 	require.NoError(t, tx.Create(&event).Error)
@@ -159,7 +159,7 @@ func mustCreateUser(t *testing.T, tx *gorm.DB, email string) model.User {
 func intPtr(n int) *int { return &n }
 
 // baseListEvent returns a fresh (unsaved) Event with sensible defaults
-// (status=approved, year=2026, domain=computer_science, country=Brazil,
+// (status=approved, year=2026, country=Brazil,
 // tier=unranked) for ListEvents tests. Callers override only the fields
 // relevant to the behaviour under test.
 func baseListEvent(slug string, userID uint) model.Event {
@@ -168,8 +168,8 @@ func baseListEvent(slug string, userID uint) model.Event {
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://example.org/" + slug, Domain: "computer_science",
-		Status: model.EventStatusApproved, Year: 2026, Tier: "unranked",
+		WebsiteURL: "https://example.org/" + slug,
+		Status:     model.EventStatusApproved, Year: 2026, Tier: "unranked",
 		CreatedByID: userID, LastUpdatedByID: userID,
 	}
 }
@@ -237,34 +237,6 @@ func TestEventRepository_ListEvents_NoYearFilter_ReturnsAllYears(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 	assert.Equal(t, int64(3), total)
-}
-
-func TestEventRepository_ListEvents_FiltersByDomain(t *testing.T) {
-	// Spec: events-list.yaml definition_of_done "?domain=computer_science ... filter correctly"
-	tx, rollback := beginTx(t)
-	defer rollback()
-
-	user := mustCreateUser(t, tx, "ana@example.com")
-
-	csEvent := baseListEvent("CS2026", user.ID)
-	csEvent.Domain = "computer_science"
-	require.NoError(t, tx.Create(&csEvent).Error)
-
-	otherEvent := baseListEvent("OTHER2026", user.ID)
-	otherEvent.Domain = "software_engineering"
-	require.NoError(t, tx.Create(&otherEvent).Error)
-
-	repo := repository.NewEventRepository(tx)
-	domain := "computer_science"
-
-	got, total, err := repo.ListEvents(context.Background(), repository.ListEventsFilter{
-		Year: intPtr(2026), Status: model.EventStatusApproved, Page: 1, PageSize: 20, Domain: &domain,
-	})
-
-	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, csEvent.ID, got[0].ID)
-	assert.Equal(t, int64(1), total)
 }
 
 func TestEventRepository_ListEvents_FiltersByCountryCaseInsensitiveExactMatch(t *testing.T) {
@@ -758,8 +730,8 @@ func newSubmission(slug, email string) (model.Event, []model.Deadline, model.Use
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://models2026.example.org", Domain: "computer_science",
-		Status: model.EventStatusPending, Year: 2026,
+		WebsiteURL: "https://models2026.example.org",
+		Status:     model.EventStatusPending, Year: 2026,
 	}
 	submitter := model.User{Name: "Ana Silva", Email: email, Role: model.UserRoleContributor}
 	return event, nil, submitter
