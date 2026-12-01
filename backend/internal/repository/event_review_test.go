@@ -232,3 +232,60 @@ func TestEventRepository_Review_ReturnsEventWithActiveDeadlines(t *testing.T) {
 	require.Len(t, got.Deadlines, 1)
 	assert.Equal(t, "Paper deadline", got.Deadlines[0].Description)
 }
+
+// --- Topics (ticket #2) ---
+
+func topicSlugsOf(event model.Event) []string {
+	slugs := make([]string, 0, len(event.Topics))
+	for _, topic := range event.Topics {
+		slugs = append(slugs, topic.Slug)
+	}
+	return slugs
+}
+
+func TestEventRepository_Review_ReplacesTheEventsTopicSet(t *testing.T) {
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	repo := repository.NewEventRepository(tx)
+	event := newApprovedEvent(t, tx, "MODELS2026", "ana@example.com")
+	require.Equal(t, []string{"computer-science"}, topicSlugsOf(event), "fixture starts with one Topic")
+	reviewer := newReviewer(t, tx, "admin@example.com")
+
+	updated := event
+	updated.LastUpdatedByID = reviewer.ID
+	updated.Topics = []model.Topic{{Slug: "software-engineering"}}
+	auditLog := model.AuditLog{EntityType: model.AuditEntityEvent, EntityID: event.ID, Action: model.AuditActionApproved, ChangedByID: reviewer.ID}
+
+	got, err := repo.Review(context.Background(), updated, auditLog)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"software-engineering"}, topicSlugsOf(got))
+
+	reloaded, err := repo.FindByID(context.Background(), event.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"software-engineering"}, topicSlugsOf(reloaded), "the replacement is persisted, not only returned")
+}
+
+func TestEventRepository_Review_UnknownTopic_ReturnsErrUnknownTopicAndChangesNothing(t *testing.T) {
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	repo := repository.NewEventRepository(tx)
+	event := newApprovedEvent(t, tx, "MODELS2026", "ana@example.com")
+	reviewer := newReviewer(t, tx, "admin@example.com")
+
+	updated := event
+	updated.Name = "Renamed in the same request"
+	updated.LastUpdatedByID = reviewer.ID
+	updated.Topics = []model.Topic{{Slug: "astrology"}}
+	auditLog := model.AuditLog{EntityType: model.AuditEntityEvent, EntityID: event.ID, Action: model.AuditActionApproved, ChangedByID: reviewer.ID}
+
+	_, err := repo.Review(context.Background(), updated, auditLog)
+
+	require.ErrorIs(t, err, repository.ErrUnknownTopic)
+	reloaded, err := repo.FindByID(context.Background(), event.ID)
+	require.NoError(t, err)
+	assert.Equal(t, event.Name, reloaded.Name, "the whole review rolls back")
+	assert.Equal(t, []string{"computer-science"}, topicSlugsOf(reloaded))
+}

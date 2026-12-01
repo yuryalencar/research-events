@@ -732,6 +732,7 @@ func newSubmission(slug, email string) (model.Event, []model.Deadline, model.Use
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
 		WebsiteURL: "https://models2026.example.org",
 		Status:     model.EventStatusPending, Year: 2026,
+		Topics: []model.Topic{{Slug: "computer-science"}}, // slug stub; Submit resolves the row
 	}
 	submitter := model.User{Name: "Ana Silva", Email: email, Role: model.UserRoleContributor}
 	return event, nil, submitter
@@ -916,4 +917,43 @@ func TestEventRepository_Submit_WritesAuditLogPerDeadline(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), count)
+}
+
+func TestEventRepository_Submit_LinksTheEventToAllItsTopics(t *testing.T) {
+	// Ticket #2: an Event has one or more Topics, persisted in event_topics.
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	repo := repository.NewEventRepository(tx)
+	event, deadlines, submitter := newSubmission("MULTI2026", "ana@example.com")
+	event.Topics = []model.Topic{{Slug: "computer-science"}, {Slug: "software-engineering"}}
+
+	created, err := repo.Submit(context.Background(), event, deadlines, submitter)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"computer-science", "software-engineering"}, topicSlugsOf(created))
+	for _, topic := range created.Topics {
+		assert.NotZero(t, topic.ID, "stubs are resolved to stored rows")
+		assert.NotEmpty(t, topic.Name)
+	}
+
+	reloaded, err := repo.FindByID(context.Background(), created.ID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"computer-science", "software-engineering"}, topicSlugsOf(reloaded))
+}
+
+func TestEventRepository_Submit_UnknownTopic_ReturnsErrUnknownTopicAndCreatesNothing(t *testing.T) {
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	repo := repository.NewEventRepository(tx)
+	event, deadlines, submitter := newSubmission("NOPE2026", "ana@example.com")
+	event.Topics = []model.Topic{{Slug: "computer-science"}, {Slug: "astrology"}}
+
+	_, err := repo.Submit(context.Background(), event, deadlines, submitter)
+
+	require.ErrorIs(t, err, repository.ErrUnknownTopic)
+	assert.Contains(t, err.Error(), "astrology")
+	_, findErr := repo.FindActiveBySlug(context.Background(), "NOPE2026")
+	assert.ErrorIs(t, findErr, repository.ErrNotFound, "no Event row is left behind")
 }

@@ -444,3 +444,79 @@ func TestBuildReviewAuditLog_SetsChangedByIDToReviewerAndEntity(t *testing.T) {
 	assert.Equal(t, model.AuditEntityEvent, log.EntityType)
 	assert.Equal(t, existing.ID, log.EntityID)
 }
+
+// --- Topics (ticket #2) ---
+
+func TestApplyReview_TopicsEdit_ReplacesTheWholeTopicSet(t *testing.T) {
+	existing := approvedEvent() // Topics: computer-science
+	topics := []string{"software-engineering", "security"}
+
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event:  &service.EventEditInput{Topics: &topics},
+	}, adminReviewer())
+
+	require.Len(t, updated.Topics, 2)
+	assert.Equal(t, "software-engineering", updated.Topics[0].Slug)
+	assert.Equal(t, "security", updated.Topics[1].Slug)
+	// Immutability: the input event still has its original Topics.
+	require.Len(t, existing.Topics, 1)
+	assert.Equal(t, "computer-science", existing.Topics[0].Slug)
+}
+
+func TestApplyReview_NoTopicsEdit_KeepsTopics(t *testing.T) {
+	existing := approvedEvent()
+
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event:  &service.EventEditInput{Tier: ptrString("B")},
+	}, adminReviewer())
+
+	assert.Equal(t, existing.Topics, updated.Topics)
+}
+
+func TestBuildReviewAuditLog_ChangedTopics_RecordsBeforeAndAfterSlugs(t *testing.T) {
+	// Every state change writes an AuditLog row — Topic edits included.
+	existing := approvedEvent()
+	topics := []string{"computer-science", "software-engineering"}
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event:  &service.EventEditInput{Topics: &topics},
+	}, adminReviewer())
+
+	log, err := service.BuildReviewAuditLog(existing, updated, adminReviewer(), nil)
+	require.NoError(t, err)
+
+	var diff map[string]map[string]any
+	require.NoError(t, json.Unmarshal(log.Diff, &diff))
+	require.Contains(t, diff, "topics")
+	assert.Equal(t, []any{"computer-science"}, diff["topics"]["before"])
+	assert.Equal(t, []any{"computer-science", "software-engineering"}, diff["topics"]["after"])
+}
+
+func TestBuildReviewAuditLog_SameTopicsInDifferentOrder_OmitsTopicsFromDiff(t *testing.T) {
+	existing := approvedEvent()
+	existing.Topics = []model.Topic{{Slug: "a"}, {Slug: "b"}}
+	topics := []string{"b", "a"}
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event:  &service.EventEditInput{Topics: &topics},
+	}, adminReviewer())
+
+	log, err := service.BuildReviewAuditLog(existing, updated, adminReviewer(), nil)
+	require.NoError(t, err)
+
+	var diff map[string]map[string]any
+	require.NoError(t, json.Unmarshal(log.Diff, &diff))
+	assert.NotContains(t, diff, "topics")
+}
+
+func TestValidateEditedEvent_SixTopics_ReturnsError(t *testing.T) {
+	event := approvedEvent()
+	event.Topics = []model.Topic{{Slug: "a"}, {Slug: "b"}, {Slug: "c"}, {Slug: "d"}, {Slug: "e"}, {Slug: "f"}}
+
+	err := service.ValidateEditedEvent(event)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "between 1 and 5")
+}

@@ -36,16 +36,17 @@ type reviewEventRequest struct {
 // per specs/backend/admin-events-review.yaml. A nil pointer means "leave this
 // field unchanged".
 type eventEditRequest struct {
-	Name       *string  `json:"name"`
-	Slug       *string  `json:"slug"`
-	Country    *string  `json:"country"`
-	City       *string  `json:"city"`
-	Latitude   *float64 `json:"latitude"`
-	Longitude  *float64 `json:"longitude"`
-	StartDate  *string  `json:"start_date"`
-	EndDate    *string  `json:"end_date"`
-	WebsiteURL *string  `json:"website_url"`
-	Tier       *string  `json:"tier"`
+	Name       *string   `json:"name"`
+	Slug       *string   `json:"slug"`
+	Country    *string   `json:"country"`
+	City       *string   `json:"city"`
+	Latitude   *float64  `json:"latitude"`
+	Longitude  *float64  `json:"longitude"`
+	StartDate  *string   `json:"start_date"`
+	EndDate    *string   `json:"end_date"`
+	WebsiteURL *string   `json:"website_url"`
+	Topics     *[]string `json:"topics"`
+	Tier       *string   `json:"tier"`
 }
 
 // --- Constructor ---
@@ -156,6 +157,10 @@ func (h *AdminEventHandler) Review(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := h.eventRepo.Review(r.Context(), updated, auditLog)
+	if errors.Is(err, repository.ErrUnknownTopic) {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
 	if err != nil {
 		h.logger.Error("failed to persist event review", "event_id", id, "error", err)
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")
@@ -183,6 +188,7 @@ func toEventEditInput(req *eventEditRequest) (*service.EventEditInput, error) {
 		Latitude:   req.Latitude,
 		Longitude:  req.Longitude,
 		WebsiteURL: req.WebsiteURL,
+		Topics:     req.Topics,
 		Tier:       req.Tier,
 	}
 

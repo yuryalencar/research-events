@@ -403,3 +403,71 @@ func TestAdminEventHandler_Review_SlugCollision_Returns409(t *testing.T) {
 	require.Equal(t, http.StatusConflict, rec.Code)
 	assert.Equal(t, "SLUG_ALREADY_EXISTS", responseCode(t, rec))
 }
+
+// --- Topics (ticket #2) ---
+
+func TestAdminEventHandler_Review_TopicsEdit_ArePassedToRepositoryAsTheNewTopicSet(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+	repo.EXPECT().Review(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ any, updated model.Event, log model.AuditLog) (model.Event, error) {
+			require.Len(t, updated.Topics, 2)
+			assert.Equal(t, "computer-science", updated.Topics[0].Slug)
+			assert.Equal(t, "software-engineering", updated.Topics[1].Slug)
+			assert.Contains(t, string(log.Diff), `"topics"`, "an AuditLog diff records the Topic change")
+			return updated, nil
+		})
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{
+		"action": "approve",
+		"event":  map[string]any{"topics": []string{"computer-science", "software-engineering"}},
+	}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestAdminEventHandler_Review_EmptyTopicsEdit_ReturnsValidationError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{"action": "approve", "event": map[string]any{"topics": []string{}}}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "VALIDATION_ERROR", responseCode(t, rec))
+}
+
+func TestAdminEventHandler_Review_UnknownTopic_ReturnsValidationError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+	repo.EXPECT().Review(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(model.Event{}, fmt.Errorf("%w: %q", repository.ErrUnknownTopic, "astrology"))
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{"action": "approve", "event": map[string]any{"topics": []string{"astrology"}}}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "VALIDATION_ERROR", responseCode(t, rec))
+}

@@ -13,11 +13,22 @@ import (
 
 func (r *eventRepository) Review(ctx context.Context, updated model.Event, auditLog model.AuditLog) (model.Event, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		topics, err := resolveTopics(tx, updated.Topics)
+		if err != nil {
+			return err
+		}
+		updated.Topics = topics
+
 		// updated.CreatedBy/LastUpdatedBy/Deadlines are still populated from the
 		// reload that produced "existing" (see ApplyReview's caller). Without
 		// Omit(clause.Associations), GORM would re-save those associations and
 		// overwrite our explicit LastUpdatedByID with the association struct's ID.
 		if err := tx.Omit(clause.Associations).Save(&updated).Error; err != nil {
+			return err
+		}
+		// Replace swaps the event_topics rows for exactly this set: links to
+		// Topics no longer listed are removed, new ones added, the rest kept.
+		if err := tx.Model(&updated).Association("Topics").Replace(topics); err != nil {
 			return err
 		}
 		return tx.Create(&auditLog).Error

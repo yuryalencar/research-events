@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/yuryalencar/research-events/internal/model"
@@ -24,6 +25,7 @@ type EventEditInput struct {
 	StartDate  *time.Time
 	EndDate    *time.Time
 	WebsiteURL *string
+	Topics     *[]string // when set, REPLACES the Event's whole Topic set
 	Tier       *string
 }
 
@@ -134,6 +136,27 @@ func BuildReviewAuditLog(existing model.Event, updated model.Event, reviewer mod
 // --- Private functions ---
 
 // FP: pure function
+// sameSlugSet reports whether a and b hold the same slugs, ignoring order, so
+// re-sending the same Topics in a different order is not logged as a change.
+// Pure: it sorts copies, never the callers' slices, and always gives the same
+// answer for the same inputs.
+func sameSlugSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	sortedA := append([]string(nil), a...)
+	sortedB := append([]string(nil), b...)
+	sort.Strings(sortedA)
+	sort.Strings(sortedB)
+	for i := range sortedA {
+		if sortedA[i] != sortedB[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// FP: pure function
 // topicSlugs extracts the slug of each Topic into a new slice. Pure: it reads
 // only its argument and never modifies it, so callers can keep using the
 // original Topics afterwards.
@@ -180,6 +203,9 @@ func applyEventEdits(existing model.Event, edits EventEditInput) model.Event {
 	}
 	if edits.WebsiteURL != nil {
 		updated.WebsiteURL = *edits.WebsiteURL
+	}
+	if edits.Topics != nil {
+		updated.Topics = topicStubsFromSlugs(*edits.Topics)
 	}
 	if edits.Tier != nil {
 		updated.Tier = *edits.Tier
@@ -231,6 +257,9 @@ func buildReviewDiff(existing, updated model.Event) map[string]any {
 	}
 	if existing.WebsiteURL != updated.WebsiteURL {
 		diff["website_url"] = map[string]any{"before": existing.WebsiteURL, "after": updated.WebsiteURL}
+	}
+	if !sameSlugSet(topicSlugs(existing.Topics), topicSlugs(updated.Topics)) {
+		diff["topics"] = map[string]any{"before": topicSlugs(existing.Topics), "after": topicSlugs(updated.Topics)}
 	}
 	if existing.Tier != updated.Tier {
 		diff["tier"] = map[string]any{"before": existing.Tier, "after": updated.Tier}
