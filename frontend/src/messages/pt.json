@@ -61,8 +61,8 @@
     "allYears": "Todos os anos",
     "prevYear": "Ano anterior",
     "nextYear": "Próximo ano",
-    "domainLabel": "Área",
-    "allDomains": "Todas as áreas",
+    "topicLabel": "Tema",
+    "allTopics": "Todos os temas",
     "tierLabel": "Classificação",
     "allTiers": "Todas",
     "countryLabel": "País",
@@ -71,9 +71,6 @@
     "deadlineMonthLabel": "Mês do primeiro prazo",
     "allMonths": "Todos os meses",
     "activeFiltersIndicator": "Filtros ativos",
-    "domains": {
-      "computer_science": "Ciência da Computação"
-    },
     "tiers": {
       "A*": "A*",
       "A": "A",
@@ -152,7 +149,9 @@
       "fullNameHint": "Use o nome oficial completo da conferência.",
       "slug": "Slug",
       "slugHint": "Identificador curto e único, ex.: MODELS2026. Você define isso.",
-      "domain": "Área",
+      "topics": "Temas",
+      "topicsHint": "Escolha de 1 a 5 temas.",
+      "topicsLoading": "Carregando temas…",
       "tier": "Classificação",
       "tierPlaceholder": "Sem classificação — não tenho certeza",
       "startDate": "Data de início",
@@ -329,7 +328,7 @@
         "startDateLabel": "Data de início",
         "endDateLabel": "Data de término",
         "websiteLabel": "URL do site",
-        "domainLabel": "Domínio",
+        "topicsLabel": "Temas",
         "tierLabel": "Classificação",
         "locationLabel": "Localização",
         "locationHint": "Arraste o pino para definir o local do evento"
@@ -476,7 +475,7 @@
     "dates": "Datas",
     "location": "Local",
     "website": "Site",
-    "domain": "Área",
+    "topics": "Temas",
     "deadlinesTitle": "Prazos",
     "noUpcomingDeadlines": "Nenhum prazo futuro.",
     "manageDeadlinesLabel": "Gerenciar prazos",
@@ -489,9 +488,6 @@
       "notification": "Notificação",
       "camera_ready": "Versão final",
       "other": "Outro"
-    },
-    "domains": {
-      "computer_science": "Ciência da Computação"
     }
   }
 }

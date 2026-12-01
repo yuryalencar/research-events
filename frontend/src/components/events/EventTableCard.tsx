@@ -34,11 +34,6 @@ function EventTableCard({ event }: EventTableCardProps): JSX.Element {
 
   const tierLabel = getTierBadgeLabel(event.tier)
 
-  // domain is an extensible string enum — fall back to the raw value if no
-  // translation key has been added yet (same pattern as EventDetailContent).
-  const domainKey = `domains.${event.domain}` as const
-  const domainLabel = tDetail.has(domainKey) ? tDetail(domainKey) : event.domain
-
   const activeDeadlines = event.deadlines.filter((d) => d.is_active)
   const nextDeadline = activeDeadlines
     .slice()
@@ -66,9 +61,13 @@ function EventTableCard({ event }: EventTableCardProps): JSX.Element {
             <span>{formatDateRange(event.start_date, event.end_date, locale)}</span>
           </div>
 
-          {/* Domain + tier badges */}
+          {/* Topic + tier badges */}
           <div className="flex flex-wrap gap-2">
-            <Badge variant="secondary">{domainLabel}</Badge>
+            {event.topics.map((topic) => (
+              <Badge key={topic.id} variant="secondary">
+                {topic.name}
+              </Badge>
+            ))}
             {tierLabel !== null && <Badge>{tierLabel}</Badge>}
           </div>
 

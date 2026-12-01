@@ -44,7 +44,7 @@ function makeEvent(deadlines: DeadlineResponse[] = []): EventListItem {
     start_date: "2026-05-01",
     end_date: "2026-11-30",
     website_url: "https://icse2026.org",
-    domain: "computer_science",
+    topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
     status: "approved",
     tier: "A*",
     year: 2026,

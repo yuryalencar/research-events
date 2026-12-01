@@ -5,7 +5,8 @@ import dynamic from "next/dynamic"
 import { useTranslations } from "next-intl"
 
 import { COUNTRIES } from "@/lib/countries"
-import { DOMAINS, TIERS } from "@/lib/constants"
+import { TIERS } from "@/lib/constants"
+import { TopicPicker } from "@/components/events/TopicPicker"
 import type { WizardFormData, WizardErrors } from "@/hooks/useSubmitWizard"
 
 // LocationPicker requires browser APIs — must never be server-rendered.
@@ -118,18 +119,12 @@ function Step2Details({ formData, errors, onBack, onContinue, onChange }: Step2D
         </Field>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={t("domain")} error={errors.domain} required>
-            <select
-              value={formData.domain}
-              onChange={field("domain")}
-              className={errors.domain ? errorInputClass : inputClass}
-            >
-              {DOMAINS.map(d => (
-                <option key={d} value={d}>
-                  {d === "computer_science" ? "Computer Science" : d}
-                </option>
-              ))}
-            </select>
+          <Field label={t("topics")} error={errors.topics} required>
+            <TopicPicker
+              selected={formData.topics}
+              onChange={(slugs) => onChange("topics", slugs)}
+              hasError={Boolean(errors.topics)}
+            />
           </Field>
 
           <Field label={t("tier")} error={errors.tier}>

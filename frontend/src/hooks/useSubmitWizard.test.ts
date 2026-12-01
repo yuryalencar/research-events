@@ -18,7 +18,7 @@ const validStep2Data = {
   submitterEmail: "alice@example.com",
   fullName: "International Conference on Software Engineering 2026",
   slug: "ICSE2026",
-  domain: "computer_science",
+  topics: ["computer-science", "software-engineering"] as string[],
   tier: "" as const,
   startDate: "2026-05-01",
   endDate: "2026-05-05",
@@ -40,7 +40,7 @@ const mockSubmitResult: SubmitEventResult = {
   start_date: "2026-05-01",
   end_date: "2026-05-05",
   website_url: "https://icse2026.org",
-  domain: "computer_science",
+  topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
   tier: "unranked",
   status: "pending",
   created_by: { id: 1, name: "Alice", email: "alice@example.com" },
@@ -128,6 +128,31 @@ describe("useSubmitWizard", () => {
     expect(result.current.errors.location).toBeTruthy()
   })
 
+  it("validateStep2 returns false and sets a topics error when no Topic is chosen", () => {
+    // Ticket #2: an Event needs at least one Topic.
+    const { result } = renderHook(() => useSubmitWizard())
+    act(() => fillStep2(result.current))
+    act(() => result.current.updateField("topics", []))
+
+    expect(result.current.validateStep2()).toBe(false)
+    expect(result.current.errors.topics).toBeTruthy()
+  })
+
+  it("validateStep2 returns false and sets a topics error when more than 5 Topics are chosen", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+    act(() => fillStep2(result.current))
+    act(() => result.current.updateField("topics", ["a", "b", "c", "d", "e", "f"]))
+
+    expect(result.current.validateStep2()).toBe(false)
+    expect(result.current.errors.topics).toBeTruthy()
+  })
+
+  it("starts with no Topic chosen, so the contributor must pick one", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+
+    expect(result.current.formData.topics).toEqual([])
+  })
+
   it("validateStep2 returns true and clears errors for a fully valid payload", () => {
     const { result } = renderHook(() => useSubmitWizard())
 
@@ -160,7 +185,7 @@ describe("useSubmitWizard", () => {
       start_date: validStep2Data.startDate,
       end_date: validStep2Data.endDate,
       website_url: validStep2Data.websiteUrl,
-      domain: validStep2Data.domain,
+      topics: validStep2Data.topics,
       submitter: {
         name: validStep2Data.submitterName,
         email: validStep2Data.submitterEmail,

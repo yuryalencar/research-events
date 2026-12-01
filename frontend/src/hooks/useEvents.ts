@@ -21,7 +21,7 @@ interface UseEventsReturn {
 function toListEventsParams(filters: EventFilters): ListEventsParams {
   const params: ListEventsParams = { pagination: "off" }
   if (filters.year !== undefined) params.year = filters.year
-  if (filters.domain !== undefined) params.domain = filters.domain
+  if (filters.topic !== undefined) params.topic = filters.topic
   if (filters.tier !== undefined) params.tier = filters.tier as EventTier
   if (filters.country !== undefined) params.country = filters.country
   if (filters.firstDeadlineMonth !== undefined) params.first_deadline_month = filters.firstDeadlineMonth
@@ -48,13 +48,13 @@ function useEvents(filters: EventFilters): UseEventsReturn {
 
   // 3. Destructure to primitives so the dep array uses stable scalar values
   // instead of the filter object reference (which changes on every render).
-  const { year, domain, tier, country, firstDeadlineMonth } = filters
+  const { year, topic, tier, country, firstDeadlineMonth } = filters
 
   useEffect(() => {
     let isMounted = true
     setIsLoading(true)
 
-    listEvents(toListEventsParams({ year, domain, tier, country, firstDeadlineMonth }))
+    listEvents(toListEventsParams({ year, topic, tier, country, firstDeadlineMonth }))
       .then((result) => {
         if (isMounted) setEvents(result.data)
       })
@@ -68,7 +68,7 @@ function useEvents(filters: EventFilters): UseEventsReturn {
     return () => {
       isMounted = false
     }
-  }, [year, domain, tier, country, firstDeadlineMonth])
+  }, [year, topic, tier, country, firstDeadlineMonth])
 
   // 4. Return
   return { events, isLoading }

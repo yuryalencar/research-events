@@ -5,7 +5,8 @@ import dynamic from "next/dynamic"
 import { useTranslations } from "next-intl"
 
 import { COUNTRIES } from "@/lib/countries"
-import { DOMAINS, TIERS } from "@/lib/constants"
+import { TIERS } from "@/lib/constants"
+import { TopicPicker } from "@/components/events/TopicPicker"
 import type { ReviewFormData } from "@/hooks/useReviewWizard"
 import type { EventStatus } from "@/types/api"
 
@@ -23,7 +24,7 @@ interface ReviewStep1DetailsProps {
   status: EventStatus
   onBack: () => void
   onNext: () => void
-  onChange: (field: keyof ReviewFormData, value: string | number) => void
+  onChange: (field: keyof ReviewFormData, value: string | number | string[]) => void
 }
 
 // --- Sub-components ---
@@ -111,18 +112,12 @@ function ReviewStep1Details({
         </Field>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={t("fields.domainLabel")} required>
-            <select
-              value={formData.domain}
-              onChange={field("domain")}
-              className={inputClass}
-            >
-              {DOMAINS.map((d) => (
-                <option key={d} value={d}>
-                  {d === "computer_science" ? "Computer Science" : d}
-                </option>
-              ))}
-            </select>
+          <Field label={t("fields.topicsLabel")} error={errors.topics} required>
+            <TopicPicker
+              selected={formData.topics}
+              onChange={(slugs) => onChange("topics", slugs)}
+              hasError={Boolean(errors.topics)}
+            />
           </Field>
 
           <Field label={t("fields.tierLabel")}>

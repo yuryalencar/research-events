@@ -61,8 +61,8 @@
     "allYears": "Alle Jahre",
     "prevYear": "Vorheriges Jahr",
     "nextYear": "Nächstes Jahr",
-    "domainLabel": "Fachbereich",
-    "allDomains": "Alle Fachbereiche",
+    "topicLabel": "Thema",
+    "allTopics": "Alle Themen",
     "tierLabel": "Einstufung",
     "allTiers": "Alle",
     "countryLabel": "Land",
@@ -71,9 +71,6 @@
     "deadlineMonthLabel": "Monat der ersten Frist",
     "allMonths": "Alle Monate",
     "activeFiltersIndicator": "Aktive Filter",
-    "domains": {
-      "computer_science": "Informatik"
-    },
     "tiers": {
       "A*": "A*",
       "A": "A",
@@ -152,7 +149,9 @@
       "fullNameHint": "Verwende den vollständigen offiziellen Namen der Konferenz.",
       "slug": "Slug",
       "slugHint": "Kurze, eindeutige Kennung, z.B. MODELS2026. Du legst diesen fest.",
-      "domain": "Fachbereich",
+      "topics": "Themen",
+      "topicsHint": "Wähle 1 bis 5 Themen.",
+      "topicsLoading": "Themen werden geladen…",
       "tier": "Einstufung",
       "tierPlaceholder": "Ohne Wertung — ich bin nicht sicher",
       "startDate": "Startdatum",
@@ -329,7 +328,7 @@
         "startDateLabel": "Startdatum",
         "endDateLabel": "Enddatum",
         "websiteLabel": "Website-URL",
-        "domainLabel": "Bereich",
+        "topicsLabel": "Themen",
         "tierLabel": "Stufe",
         "locationLabel": "Standort",
         "locationHint": "Ziehe den Pin, um den Veranstaltungsort festzulegen"
@@ -476,7 +475,7 @@
     "dates": "Termine",
     "location": "Ort",
     "website": "Webseite",
-    "domain": "Fachbereich",
+    "topics": "Themen",
     "deadlinesTitle": "Fristen",
     "noUpcomingDeadlines": "Keine anstehenden Fristen.",
     "manageDeadlinesLabel": "Fristen verwalten",
@@ -489,9 +488,6 @@
       "notification": "Benachrichtigung",
       "camera_ready": "Camera-ready",
       "other": "Sonstiges"
-    },
-    "domains": {
-      "computer_science": "Informatik"
     }
   }
 }

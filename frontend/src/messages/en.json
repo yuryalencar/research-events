@@ -61,8 +61,8 @@
     "allYears": "All years",
     "prevYear": "Previous year",
     "nextYear": "Next year",
-    "domainLabel": "Domain",
-    "allDomains": "All domains",
+    "topicLabel": "Topic",
+    "allTopics": "All topics",
     "tierLabel": "Tier",
     "allTiers": "All",
     "countryLabel": "Country",
@@ -71,9 +71,6 @@
     "deadlineMonthLabel": "First deadline month",
     "allMonths": "All months",
     "activeFiltersIndicator": "Active filters",
-    "domains": {
-      "computer_science": "Computer Science"
-    },
     "tiers": {
       "A*": "A*",
       "A": "A",
@@ -152,7 +149,9 @@
       "fullNameHint": "Use the complete official name of the conference.",
       "slug": "Slug",
       "slugHint": "Short unique identifier, e.g. MODELS2026. You define this.",
-      "domain": "Domain",
+      "topics": "Topics",
+      "topicsHint": "Choose between 1 and 5 Topics.",
+      "topicsLoading": "Loading topics…",
       "tier": "Tier",
       "tierPlaceholder": "Unranked — I'm not sure",
       "startDate": "Start date",
@@ -329,7 +328,7 @@
         "startDateLabel": "Start date",
         "endDateLabel": "End date",
         "websiteLabel": "Website URL",
-        "domainLabel": "Domain",
+        "topicsLabel": "Topics",
         "tierLabel": "Tier",
         "locationLabel": "Location",
         "locationHint": "Drag the pin to set the event location"
@@ -471,12 +470,12 @@
     "nextDeadline": "Next deadline"
   },
   "eventDetail": {
-    "detailsDescription": "Detailed information about this event, including dates, location, website, domain, and deadlines.",
+    "detailsDescription": "Detailed information about this event, including dates, location, website, topics, and deadlines.",
     "tier": "CORE Tier",
     "dates": "Dates",
     "location": "Location",
     "website": "Website",
-    "domain": "Domain",
+    "topics": "Topics",
     "deadlinesTitle": "Deadlines",
     "noUpcomingDeadlines": "No upcoming deadlines.",
     "manageDeadlinesLabel": "Manage deadlines",
@@ -489,9 +488,6 @@
       "notification": "Notification",
       "camera_ready": "Camera-ready",
       "other": "Other"
-    },
-    "domains": {
-      "computer_science": "Computer Science"
     }
   }
 }

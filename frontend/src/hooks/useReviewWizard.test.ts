@@ -22,7 +22,7 @@ const makeEvent = (overrides: Partial<EventListItem> = {}): EventListItem => ({
   start_date: "2026-05-10",
   end_date: "2026-05-15",
   website_url: "https://icse2026.example.com",
-  domain: "software_engineering",
+  topics: [{ id: 2, slug: "software-engineering", name: "Software Engineering" }],
   status: "pending",
   tier: "A*",
   year: 2026,
@@ -50,7 +50,7 @@ describe("buildEventPatch", () => {
       startDate: event.start_date,
       endDate: event.end_date,
       websiteUrl: event.website_url,
-      domain: event.domain,
+      topics: event.topics.map((t) => t.slug),
       tier: event.tier ?? "",
       latitude: event.latitude,
       longitude: event.longitude,
@@ -68,7 +68,7 @@ describe("buildEventPatch", () => {
       startDate: event.start_date,
       endDate: event.end_date,
       websiteUrl: event.website_url,
-      domain: event.domain,
+      topics: event.topics.map((t) => t.slug),
       tier: event.tier ?? "",
       latitude: event.latitude,
       longitude: event.longitude,
@@ -86,7 +86,7 @@ describe("buildEventPatch", () => {
       startDate: event.start_date,
       endDate: event.end_date,
       websiteUrl: event.website_url,
-      domain: event.domain,
+      topics: event.topics.map((t) => t.slug),
       tier: event.tier ?? "",
       latitude: 45.0,
       longitude: -75.0,
@@ -104,7 +104,7 @@ describe("buildEventPatch", () => {
       startDate: "2026-06-01",
       endDate: "2026-06-05",
       websiteUrl: "https://updated.example.com",
-      domain: event.domain,
+      topics: event.topics.map((t) => t.slug),
       tier: event.tier ?? "",
       latitude: event.latitude,
       longitude: event.longitude,
@@ -126,7 +126,7 @@ describe("buildEventPatch", () => {
       startDate: event.start_date,
       endDate: event.end_date,
       websiteUrl: event.website_url,
-      domain: event.domain,
+      topics: event.topics.map((t) => t.slug),
       tier: "" as EventTier | "",
       latitude: event.latitude,
       longitude: event.longitude,
@@ -379,5 +379,66 @@ describe("useReviewWizard", () => {
       act(() => { result.current.clearSuccess() })
       expect(result.current.successState).toBeNull()
     })
+  })
+})
+
+// --- Topics (ticket #2) ---
+
+describe("buildEventPatch — topics", () => {
+  const sameAsEvent = (event: EventListItem) => ({
+    name: event.name,
+    country: event.country,
+    city: event.city,
+    startDate: event.start_date,
+    endDate: event.end_date,
+    websiteUrl: event.website_url,
+    topics: event.topics.map((t) => t.slug),
+    tier: event.tier ?? "",
+    latitude: event.latitude,
+    longitude: event.longitude,
+  })
+
+  it("sends the whole new Topic set when the reviewer changes the Topics", () => {
+    const event = makeEvent()
+    const result = buildEventPatch(event, {
+      ...sameAsEvent(event),
+      topics: ["software-engineering", "computer-science"],
+    })
+    expect(result).toEqual({ topics: ["software-engineering", "computer-science"] })
+  })
+
+  it("omits topics when the same Topics are chosen in a different order", () => {
+    const event = makeEvent({
+      topics: [
+        { id: 1, slug: "computer-science", name: "Computer Science" },
+        { id: 2, slug: "software-engineering", name: "Software Engineering" },
+      ],
+    })
+    const result = buildEventPatch(event, {
+      ...sameAsEvent(event),
+      topics: ["software-engineering", "computer-science"],
+    })
+    expect(result).toBeUndefined()
+  })
+})
+
+describe("useReviewWizard — topics", () => {
+  it("starts with the Event's current Topic slugs in the form", () => {
+    const { result } = renderHook(() => useReviewWizard(makeEvent(), makeUser()))
+
+    expect(result.current.formData.topics).toEqual(["software-engineering"])
+  })
+
+  it("validateStep1 fails with a topics error when every Topic is removed", () => {
+    const { result } = renderHook(() => useReviewWizard(makeEvent(), makeUser()))
+    act(() => result.current.updateField("topics", []))
+
+    let valid = true
+    act(() => {
+      valid = result.current.validateStep1()
+    })
+
+    expect(valid).toBe(false)
+    expect(result.current.errors.topics).toBeTruthy()
   })
 })

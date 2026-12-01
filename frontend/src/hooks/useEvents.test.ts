@@ -29,7 +29,7 @@ const event: EventListItem = {
   start_date: "2026-05-01",
   end_date: "2026-05-05",
   website_url: "https://example.com",
-  domain: "software_engineering",
+  topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
   status: "approved",
   tier: "A*",
   year: 2026,
@@ -96,7 +96,7 @@ describe("useEvents", () => {
   it("always sends pagination=off regardless of filters", async () => {
     vi.mocked(listEvents).mockResolvedValue({ data: [], meta: { page: 1, total: 0 } })
 
-    const { result } = renderHook(() => useEvents({ year: 2025, domain: "computer_science" }))
+    const { result } = renderHook(() => useEvents({ year: 2025, topic: "computer-science" }))
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
@@ -108,7 +108,7 @@ describe("useEvents", () => {
 
     const filters = {
       year: 2025,
-      domain: "computer_science",
+      topic: "computer-science",
       tier: "A",
       country: "Brazil",
       firstDeadlineMonth: 6,
@@ -120,7 +120,7 @@ describe("useEvents", () => {
 
     expect(listEvents).toHaveBeenCalledWith({
       year: 2025,
-      domain: "computer_science",
+      topic: "computer-science",
       tier: "A",
       country: "Brazil",
       first_deadline_month: 6,
@@ -136,7 +136,7 @@ describe("useEvents", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
     const calledWith = vi.mocked(listEvents).mock.calls[0][0]
-    expect(calledWith).not.toHaveProperty("domain")
+    expect(calledWith).not.toHaveProperty("topic")
     expect(calledWith).not.toHaveProperty("tier")
     expect(calledWith).not.toHaveProperty("country")
     expect(calledWith).not.toHaveProperty("first_deadline_month")

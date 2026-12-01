@@ -23,7 +23,7 @@ function makeEvent(overrides: Partial<EventListItem> = {}): EventListItem {
     start_date: "2026-05-01",
     end_date: "2026-05-05",
     website_url: "https://example.com",
-    domain: "computer_science",
+    topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
     status: "pending",
     tier: "A*",
     year: 2026,

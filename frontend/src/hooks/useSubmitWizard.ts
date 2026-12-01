@@ -21,7 +21,7 @@ interface WizardFormData {
   submitterEmail: string
   fullName: string
   slug: string
-  domain: string
+  topics: string[] // Topic slugs, 1 to MAX_TOPICS
   tier: EventTier | ""
   startDate: string
   endDate: string
@@ -53,12 +53,15 @@ interface UseSubmitWizardReturn {
 
 // --- Internals ---
 
+// MAX_TOPICS mirrors maxTopicsPerEvent in backend/internal/service/event.go.
+const MAX_TOPICS = 5
+
 const initialFormData: WizardFormData = {
   submitterName: "",
   submitterEmail: "",
   fullName: "",
   slug: "",
-  domain: "computer_science",
+  topics: [],
   tier: "",
   startDate: "",
   endDate: "",
@@ -92,8 +95,10 @@ function computeErrors(data: WizardFormData): WizardErrors {
   } else if (!/^[A-Za-z0-9_-]+$/.test(data.slug)) {
     errors.slug = "Slug can only contain letters, numbers, hyphens, and underscores"
   }
-  if (!data.domain) {
-    errors.domain = "Domain is required"
+  if (data.topics.length < 1) {
+    errors.topics = "Choose at least one Topic"
+  } else if (data.topics.length > MAX_TOPICS) {
+    errors.topics = `Choose at most ${MAX_TOPICS} Topics`
   }
   if (!data.startDate) {
     errors.startDate = "Start date is required"
@@ -219,7 +224,7 @@ function useSubmitWizard(): UseSubmitWizardReturn {
         start_date: formData.startDate,
         end_date: formData.endDate,
         website_url: formData.websiteUrl,
-        domain: formData.domain,
+        topics: formData.topics,
         ...(formData.tier ? { tier: formData.tier as EventTier } : {}),
         submitter: {
           name: formData.submitterName,

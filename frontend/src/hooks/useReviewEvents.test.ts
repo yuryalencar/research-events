@@ -24,7 +24,7 @@ const makeEvent = (overrides: Partial<EventListItem> = {}): EventListItem => ({
   start_date: "2026-09-01",
   end_date: "2026-09-05",
   website_url: "https://models2026.example.com",
-  domain: "software_engineering",
+  topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
   status: "pending",
   tier: "A",
   year: 2026,

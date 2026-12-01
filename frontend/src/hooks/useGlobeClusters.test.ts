@@ -18,7 +18,7 @@ function makeEvent(id: number, lat: number, lng: number): EventListItem {
     start_date: "2026-09-01",
     end_date: "2026-09-05",
     website_url: "https://example.com",
-    domain: "software_engineering",
+    topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
     status: "approved",
     tier: "A*",
     year: 2026,

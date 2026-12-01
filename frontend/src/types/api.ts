@@ -37,11 +37,21 @@ interface DeadlineResponse {
   superseded_by_id: number | null
 }
 
+// --- Topics: GET /api/v1/topics ---
+
+// A Topic is a research area an Event belongs to (see GLOSSARY.md). slug is the
+// stable key sent to and from the API; name is the label shown in the UI.
+interface Topic {
+  id: number
+  slug: string
+  name: string
+}
+
 // --- Events: GET /api/v1/events ---
 
 interface ListEventsParams {
   year?: number
-  domain?: string
+  topic?: string // Topic slug; matches Events having it among any of their Topics
   country?: string
   status?: EventStatus
   tier?: EventTier
@@ -63,7 +73,7 @@ interface EventListItem {
   start_date: string
   end_date: string
   website_url: string
-  domain: string
+  topics: Topic[]
   status: EventStatus
   tier: EventTier
   year: number
@@ -100,7 +110,7 @@ interface SubmitEventInput {
   start_date: string
   end_date: string
   website_url: string
-  domain: string
+  topics: string[] // Topic slugs, 1 to 5
   tier?: EventTier
   submitter: SubmitterInput
   deadlines?: DeadlineInput[]
@@ -117,7 +127,7 @@ interface SubmitEventResult {
   start_date: string
   end_date: string
   website_url: string
-  domain: string
+  topics: Topic[]
   tier: EventTier
   status: "pending"
   created_by: UserSummary
@@ -184,7 +194,7 @@ interface ReviewEventEditInput {
   start_date?: string
   end_date?: string
   website_url?: string
-  domain?: string
+  topics?: string[] // replaces the Event's whole Topic set
   tier?: EventTier
 }
 
@@ -291,6 +301,7 @@ export type {
   DeadlineType,
   UserSummary,
   DeadlineResponse,
+  Topic,
   ListEventsParams,
   EventListItem,
   SubmitterInput,

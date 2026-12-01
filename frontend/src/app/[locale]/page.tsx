@@ -47,7 +47,7 @@ export default function Page(): JSX.Element {
   const { activeFilters } = filters
   const hasNonDefaultFilters =
     activeFilters.year !== currentYear ||
-    activeFilters.domain !== undefined ||
+    activeFilters.topic !== undefined ||
     activeFilters.tier !== undefined ||
     activeFilters.country !== undefined ||
     activeFilters.firstDeadlineMonth !== undefined

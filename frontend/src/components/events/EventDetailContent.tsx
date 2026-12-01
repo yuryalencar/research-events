@@ -27,11 +27,6 @@ function EventDetailContent({ event, onManageDeadlines }: EventDetailContentProp
   const tierLabel = getTierBadgeLabel(event.tier)
   const showUpdatedBy = shouldShowUpdatedBy(event)
 
-  // domain is an extensible string enum (see CLAUDE.md) — fall back to the
-  // raw value if a translation for it hasn't been added yet.
-  const domainKey = `domains.${event.domain}`
-  const domainLabel = t.has(domainKey) ? t(domainKey) : event.domain
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
       <dl className="flex flex-col gap-3 text-sm">
@@ -67,8 +62,14 @@ function EventDetailContent({ event, onManageDeadlines }: EventDetailContentProp
           </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">{t("domain")}</dt>
-          <dd>{domainLabel}</dd>
+          <dt className="text-muted-foreground">{t("topics")}</dt>
+          <dd className="flex flex-wrap gap-1">
+            {event.topics.map((topic) => (
+              <Badge key={topic.id} variant="secondary">
+                {topic.name}
+              </Badge>
+            ))}
+          </dd>
         </div>
       </dl>
 

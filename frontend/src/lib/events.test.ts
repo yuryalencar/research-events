@@ -24,7 +24,7 @@ const baseEvent: EventListItem = {
   start_date: "2026-05-01",
   end_date: "2026-05-05",
   website_url: "https://icse2026.example.com",
-  domain: "software_engineering",
+  topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
   status: "approved",
   tier: "A*",
   year: 2026,
