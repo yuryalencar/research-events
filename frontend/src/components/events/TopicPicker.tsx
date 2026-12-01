@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl"
 
 import { useTopics } from "@/hooks/useTopics"
 import { MAX_TOPICS } from "@/lib/constants"
+import { pickableTopics } from "@/lib/utils"
 
 // --- Types & Props ---
 
@@ -12,6 +13,10 @@ interface TopicPickerProps {
   selected: string[] // Topic slugs
   onChange: (slugs: string[]) => void
   hasError?: boolean
+  // includeRetired is for the admin review form: an Event may already carry a
+  // retired Topic, which must stay visible (and uncheckable). Retired Topics
+  // nobody selected are always hidden — they cannot be chosen for new Events.
+  includeRetired?: boolean
 }
 
 // --- Component ---
@@ -21,9 +26,9 @@ interface TopicPickerProps {
 // form so both enforce the same limits. Once MAX_TOPICS are chosen the
 // remaining checkboxes are disabled, so the limit is visible rather than only
 // reported as an error after the fact.
-function TopicPicker({ selected, onChange, hasError = false }: TopicPickerProps): JSX.Element {
+function TopicPicker({ selected, onChange, hasError = false, includeRetired = false }: TopicPickerProps): JSX.Element {
   const t = useTranslations("submit.step2")
-  const { topics, isLoading } = useTopics()
+  const { topics, isLoading } = useTopics({ includeRetired })
 
   const atLimit = selected.length >= MAX_TOPICS
 
@@ -40,7 +45,7 @@ function TopicPicker({ selected, onChange, hasError = false }: TopicPickerProps)
       className={`flex flex-col gap-1.5 rounded-md border p-3 ${hasError ? "border-red-400" : "border-border"}`}
     >
       <legend className="sr-only">{t("topics")}</legend>
-      {topics.map((topic) => {
+      {pickableTopics(topics, selected).map((topic) => {
         const checked = selected.includes(topic.slug)
         return (
           <label key={topic.id} className="flex items-center gap-2 text-sm">
@@ -51,6 +56,9 @@ function TopicPicker({ selected, onChange, hasError = false }: TopicPickerProps)
               onChange={() => toggle(topic.slug)}
             />
             {topic.name}
+            {topic.retired_at && (
+              <span className="text-xs text-muted-foreground">{t("topicRetiredSuffix")}</span>
+            )}
           </label>
         )
       })}

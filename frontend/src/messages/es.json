@@ -38,7 +38,11 @@
     "CANNOT_CHANGE_OWN_PASSWORD": "Usa la configuración de tu perfil para cambiar tu contraseña.",
     "PASSWORD_TOO_WEAK": "La contraseña debe tener al menos 8 caracteres con mayúscula, minúscula y un carácter especial.",
     "ROLE_UNCHANGED": "El usuario ya tiene este rol.",
-    "CANNOT_CHANGE_OWN_ROLE": "No puedes cambiar tu propio rol."
+    "CANNOT_CHANGE_OWN_ROLE": "No puedes cambiar tu propio rol.",
+    "TOPIC_NOT_FOUND": "Este tema ya no existe.",
+    "TOPIC_NAME_TAKEN": "Ya existe un tema con este nombre.",
+    "TOPIC_UNCHANGED": "El tema ya tiene este nombre.",
+    "TOPIC_ALREADY_RETIRED": "Este tema ya está retirado."
   },
   "home": {
     "loadingStep1": "Cargando eventos…",
@@ -163,7 +167,8 @@
       "mapLabel": "Marcador de ubicación",
       "mapInstruction": "Haz clic o arrastra el marcador en el mapa para establecer la ubicación exacta del evento.",
       "latLng": "Lat: {lat}, Lng: {lng}",
-      "continueButton": "Continuar al Paso 3"
+      "continueButton": "Continuar al Paso 3",
+      "topicRetiredSuffix": "(retirado)"
     },
     "step3": {
       "title": "Plazos",
@@ -308,7 +313,8 @@
       "loading": "Cargando eventos…",
       "empty": "Ningún evento coincide con los filtros actuales.",
       "errorLoad": "Error al cargar eventos. Inténtalo de nuevo.",
-      "manageUsersLink": "Gestionar Usuarios"
+      "manageUsersLink": "Gestionar Usuarios",
+      "manageTopicsLink": "Gestionar Temas"
     },
     "review": {
       "stepIndicator": "Paso {current} de {total}",
@@ -455,6 +461,27 @@
           "backToUsers": "Volver a la lista de usuarios"
         }
       }
+    },
+    "topics": {
+      "title": "Gestionar Temas",
+      "backLink": "← Volver al panel",
+      "loading": "Cargando temas…",
+      "errorLoad": "No se pudieron cargar los temas. Inténtalo de nuevo.",
+      "empty": "Aún no hay temas.",
+      "createLabel": "Nuevo tema",
+      "createPlaceholder": "p. ej. Seguridad",
+      "createButton": "Añadir tema",
+      "slugLabel": "Slug",
+      "statusActive": "Activo",
+      "statusRetired": "Retirado",
+      "renameButton": "Renombrar",
+      "saveButton": "Guardar",
+      "cancelButton": "Cancelar",
+      "retireButton": "Retirar",
+      "retireConfirmTitle": "¿Retirar este tema?",
+      "retireConfirmBody": "\"{name}\" se mantiene en los eventos que ya lo tienen, pero nadie podrá elegirlo para eventos nuevos. Esto no se puede deshacer aquí.",
+      "retireConfirmButton": "Retirar tema",
+      "nameHint": "El slug se genera a partir del nombre y nunca cambia al renombrar."
     }
   },
   "viewToggle": {

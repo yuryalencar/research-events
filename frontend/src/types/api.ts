@@ -45,6 +45,10 @@ interface Topic {
   id: number
   slug: string
   name: string
+  // Set (ISO timestamp) once an admin retires the Topic. A retired Topic stays on
+  // its existing Events but cannot be chosen for new ones. Only present on the
+  // admin list and on GET /topics?include_retired=true.
+  retired_at?: string | null
 }
 
 // --- Events: GET /api/v1/events ---

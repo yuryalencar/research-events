@@ -22,3 +22,13 @@ describe("listTopics", () => {
     expect(result).toEqual(topics)
   })
 })
+
+describe("listTopics with includeRetired", () => {
+  it("asks for retired Topics too with ?include_retired=true", async () => {
+    vi.mocked(apiRequest).mockResolvedValue([])
+
+    await listTopics({ includeRetired: true })
+
+    expect(apiRequest).toHaveBeenCalledWith("/api/v1/topics?include_retired=true")
+  })
+})

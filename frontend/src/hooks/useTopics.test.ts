@@ -51,4 +51,13 @@ describe("useTopics", () => {
     expect(handleApiError).toHaveBeenCalled()
     expect(result.current.topics).toEqual([])
   })
+
+  it("passes includeRetired through to the API when asked", async () => {
+    vi.mocked(listTopics).mockResolvedValue(topics)
+
+    const { result } = renderHook(() => useTopics({ includeRetired: true }))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    expect(listTopics).toHaveBeenCalledWith({ includeRetired: true })
+  })
 })

@@ -117,6 +117,7 @@ function ReviewStep1Details({
               selected={formData.topics}
               onChange={(slugs) => onChange("topics", slugs)}
               hasError={Boolean(errors.topics)}
+              includeRetired
             />
           </Field>
 

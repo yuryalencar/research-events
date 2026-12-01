@@ -39,6 +39,10 @@ const EXPECTED_KEYS = [
   "PASSWORD_TOO_WEAK",
   "ROLE_UNCHANGED",
   "CANNOT_CHANGE_OWN_ROLE",
+  "TOPIC_NOT_FOUND",
+  "TOPIC_NAME_TAKEN",
+  "TOPIC_UNCHANGED",
+  "TOPIC_ALREADY_RETIRED",
 ].sort()
 
 describe("errors namespace i18n key parity", () => {

@@ -11,6 +11,7 @@ import type {
   ChangeUserRoleResult,
   ResetUserPasswordInput,
   ResetUserPasswordResult,
+  Topic,
 } from "@/types/api"
 
 // --- Public API ---
@@ -74,6 +75,44 @@ async function resetUserPassword(id: number, input: ResetUserPasswordInput): Pro
   })
 }
 
+// listAdminTopics fetches every Topic, retired ones included. Admin only.
+async function listAdminTopics(): Promise<Topic[]> {
+  return apiPrivateRequest<Topic[]>("/api/v1/admin/topics")
+}
+
+// createTopic adds a Topic; the backend derives its slug from the name. Admin only.
+async function createTopic(name: string): Promise<Topic> {
+  return apiPrivateRequest<Topic>("/api/v1/admin/topics", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  })
+}
+
+// renameTopic changes a Topic's name; its slug never changes. Admin only.
+async function renameTopic(id: number, name: string): Promise<Topic> {
+  return apiPrivateRequest<Topic>(`/api/v1/admin/topics/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  })
+}
+
+// retireTopic keeps a Topic on its existing Events but stops it being chosen
+// for new ones. Admin only.
+async function retireTopic(id: number): Promise<Topic> {
+  return apiPrivateRequest<Topic>(`/api/v1/admin/topics/${id}/retire`, { method: "POST" })
+}
+
 // --- Export ---
 
-export { reviewEvent, unlockUser, listAdminUsers, registerAdminUser, changeUserRole, resetUserPassword }
+export {
+  reviewEvent,
+  unlockUser,
+  listAdminUsers,
+  registerAdminUser,
+  changeUserRole,
+  resetUserPassword,
+  listAdminTopics,
+  createTopic,
+  renameTopic,
+  retireTopic,
+}

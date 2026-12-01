@@ -23,7 +23,8 @@ const DESKTOP_QUERY = "(min-width: 768px)"
 function FilterPanel({ filters }: FilterPanelProps): JSX.Element {
   const t = useTranslations("filters")
   const locale = useLocale()
-  const { topics } = useTopics()
+  // includeRetired: Events can still carry a retired Topic, so it stays filterable.
+  const { topics } = useTopics({ includeRetired: true })
   const minYear = new Date().getFullYear() - 2
 
   // The panel starts expanded on desktop and collapsed on mobile, but only

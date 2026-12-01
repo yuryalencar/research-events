@@ -38,7 +38,11 @@
     "CANNOT_CHANGE_OWN_PASSWORD": "Use your own profile settings to change your password.",
     "PASSWORD_TOO_WEAK": "Password must be at least 8 characters with uppercase, lowercase, and a special character.",
     "ROLE_UNCHANGED": "User already has this role.",
-    "CANNOT_CHANGE_OWN_ROLE": "You can't change your own role."
+    "CANNOT_CHANGE_OWN_ROLE": "You can't change your own role.",
+    "TOPIC_NOT_FOUND": "This topic no longer exists.",
+    "TOPIC_NAME_TAKEN": "A topic with this name already exists.",
+    "TOPIC_UNCHANGED": "The topic already has this name.",
+    "TOPIC_ALREADY_RETIRED": "This topic is already retired."
   },
   "home": {
     "loadingStep1": "Loading events…",
@@ -163,7 +167,8 @@
       "mapLabel": "Location pin",
       "mapInstruction": "Click or drag the marker on the map to set the exact location of the venue.",
       "latLng": "Lat: {lat}, Lng: {lng}",
-      "continueButton": "Continue to Step 3"
+      "continueButton": "Continue to Step 3",
+      "topicRetiredSuffix": "(retired)"
     },
     "step3": {
       "title": "Deadlines",
@@ -308,7 +313,8 @@
       "loading": "Loading events…",
       "empty": "No events match the current filters.",
       "errorLoad": "Failed to load events. Try again.",
-      "manageUsersLink": "Manage Users"
+      "manageUsersLink": "Manage Users",
+      "manageTopicsLink": "Manage Topics"
     },
     "review": {
       "stepIndicator": "Step {current} of {total}",
@@ -455,6 +461,27 @@
           "backToUsers": "Back to users list"
         }
       }
+    },
+    "topics": {
+      "title": "Manage Topics",
+      "backLink": "← Back to Dashboard",
+      "loading": "Loading topics…",
+      "errorLoad": "Failed to load topics. Try again.",
+      "empty": "There are no topics yet.",
+      "createLabel": "New topic",
+      "createPlaceholder": "e.g. Security",
+      "createButton": "Add topic",
+      "slugLabel": "Slug",
+      "statusActive": "Active",
+      "statusRetired": "Retired",
+      "renameButton": "Rename",
+      "saveButton": "Save",
+      "cancelButton": "Cancel",
+      "retireButton": "Retire",
+      "retireConfirmTitle": "Retire this topic?",
+      "retireConfirmBody": "\"{name}\" stays on the events that already have it, but nobody can choose it for new events. This cannot be undone here.",
+      "retireConfirmButton": "Retire topic",
+      "nameHint": "The slug is generated from the name and never changes when you rename."
     }
   },
   "viewToggle": {

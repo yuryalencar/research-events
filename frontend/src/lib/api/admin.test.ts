@@ -1,7 +1,18 @@
 import { describe, it, expect, vi } from "vitest"
 
 import { apiPrivateRequest, apiPrivateRequestWithMeta } from "./client"
-import { reviewEvent, unlockUser, listAdminUsers, registerAdminUser, changeUserRole, resetUserPassword } from "./admin"
+import {
+  reviewEvent,
+  unlockUser,
+  listAdminUsers,
+  registerAdminUser,
+  changeUserRole,
+  resetUserPassword,
+  listAdminTopics,
+  createTopic,
+  renameTopic,
+  retireTopic,
+} from "./admin"
 import type {
   ReviewEventInput,
   ReviewEventResult,
@@ -11,6 +22,7 @@ import type {
   RegisterAdminUserResult,
   ChangeUserRoleResult,
   ResetUserPasswordResult,
+  Topic,
 } from "@/types/api"
 
 vi.mock("./client", () => ({
@@ -134,5 +146,55 @@ describe("resetUserPassword", () => {
       }),
     })
     expect(data).toEqual(result)
+  })
+})
+
+// --- Topic management (ticket #3) ---
+
+describe("listAdminTopics", () => {
+  it("gets /api/v1/admin/topics via apiPrivateRequest", async () => {
+    const topics: Topic[] = [{ id: 1, slug: "security", name: "Security", retired_at: null }]
+    vi.mocked(apiPrivateRequest).mockResolvedValue(topics)
+
+    const data = await listAdminTopics()
+
+    expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/topics")
+    expect(data).toEqual(topics)
+  })
+})
+
+describe("createTopic", () => {
+  it("posts the name to /api/v1/admin/topics", async () => {
+    vi.mocked(apiPrivateRequest).mockResolvedValue({ id: 3, slug: "security", name: "Security", retired_at: null })
+
+    await createTopic("Security")
+
+    expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/topics", {
+      method: "POST",
+      body: JSON.stringify({ name: "Security" }),
+    })
+  })
+})
+
+describe("renameTopic", () => {
+  it("patches the name to /api/v1/admin/topics/{id}", async () => {
+    vi.mocked(apiPrivateRequest).mockResolvedValue({ id: 3, slug: "security", name: "Cyber", retired_at: null })
+
+    await renameTopic(3, "Cyber")
+
+    expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/topics/3", {
+      method: "PATCH",
+      body: JSON.stringify({ name: "Cyber" }),
+    })
+  })
+})
+
+describe("retireTopic", () => {
+  it("posts to /api/v1/admin/topics/{id}/retire", async () => {
+    vi.mocked(apiPrivateRequest).mockResolvedValue({ id: 3, slug: "security", name: "Security", retired_at: "2026-12-01T10:00:00Z" })
+
+    await retireTopic(3)
+
+    expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/topics/3/retire", { method: "POST" })
   })
 })

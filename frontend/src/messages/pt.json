@@ -38,7 +38,11 @@
     "CANNOT_CHANGE_OWN_PASSWORD": "Use as configurações do seu perfil para alterar sua senha.",
     "PASSWORD_TOO_WEAK": "A senha deve ter pelo menos 8 caracteres com maiúscula, minúscula e um caractere especial.",
     "ROLE_UNCHANGED": "O usuário já possui essa função.",
-    "CANNOT_CHANGE_OWN_ROLE": "Você não pode alterar sua própria função."
+    "CANNOT_CHANGE_OWN_ROLE": "Você não pode alterar sua própria função.",
+    "TOPIC_NOT_FOUND": "Este tópico não existe mais.",
+    "TOPIC_NAME_TAKEN": "Já existe um tópico com este nome.",
+    "TOPIC_UNCHANGED": "O tópico já tem este nome.",
+    "TOPIC_ALREADY_RETIRED": "Este tópico já está aposentado."
   },
   "home": {
     "loadingStep1": "Carregando eventos…",
@@ -163,7 +167,8 @@
       "mapLabel": "Marcador de localização",
       "mapInstruction": "Clique ou arraste o marcador no mapa para definir o local exato do evento.",
       "latLng": "Lat: {lat}, Lng: {lng}",
-      "continueButton": "Continuar para a Etapa 3"
+      "continueButton": "Continuar para a Etapa 3",
+      "topicRetiredSuffix": "(aposentado)"
     },
     "step3": {
       "title": "Prazos",
@@ -308,7 +313,8 @@
       "loading": "Carregando eventos…",
       "empty": "Nenhum evento corresponde aos filtros atuais.",
       "errorLoad": "Falha ao carregar eventos. Tente novamente.",
-      "manageUsersLink": "Gerenciar Usuários"
+      "manageUsersLink": "Gerenciar Usuários",
+      "manageTopicsLink": "Gerenciar Tópicos"
     },
     "review": {
       "stepIndicator": "Passo {current} de {total}",
@@ -455,6 +461,27 @@
           "backToUsers": "Voltar para a lista de usuários"
         }
       }
+    },
+    "topics": {
+      "title": "Gerenciar Tópicos",
+      "backLink": "← Voltar ao painel",
+      "loading": "Carregando tópicos…",
+      "errorLoad": "Falha ao carregar os tópicos. Tente novamente.",
+      "empty": "Ainda não há tópicos.",
+      "createLabel": "Novo tópico",
+      "createPlaceholder": "ex.: Segurança",
+      "createButton": "Adicionar tópico",
+      "slugLabel": "Slug",
+      "statusActive": "Ativo",
+      "statusRetired": "Aposentado",
+      "renameButton": "Renomear",
+      "saveButton": "Salvar",
+      "cancelButton": "Cancelar",
+      "retireButton": "Aposentar",
+      "retireConfirmTitle": "Aposentar este tópico?",
+      "retireConfirmBody": "\"{name}\" continua nos eventos que já o têm, mas ninguém poderá escolhê-lo para novos eventos. Isso não pode ser desfeito aqui.",
+      "retireConfirmButton": "Aposentar tópico",
+      "nameHint": "O slug é gerado a partir do nome e nunca muda ao renomear."
     }
   },
   "viewToggle": {

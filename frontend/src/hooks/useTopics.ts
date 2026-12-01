@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslations } from "next-intl"
 
 import { listTopics } from "@/lib/api/topics"
+import type { ListTopicsOptions } from "@/lib/api/topics"
 import { handleApiError } from "@/lib/api/errors"
 import type { Topic } from "@/types/api"
 
@@ -17,7 +18,7 @@ interface UseTopicsReturn {
 // useTopics loads the admin-managed Topic list once on mount, for the submit
 // form, the review form and the globe filters. On failure it shows a translated
 // toast and leaves the list empty, so the page stays usable without Topics.
-function useTopics(): UseTopicsReturn {
+function useTopics({ includeRetired = false }: ListTopicsOptions = {}): UseTopicsReturn {
   // 1. State declarations
   const [topics, setTopics] = useState<Topic[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -35,7 +36,7 @@ function useTopics(): UseTopicsReturn {
   useEffect(() => {
     let isMounted = true
 
-    listTopics()
+    listTopics(includeRetired ? { includeRetired: true } : undefined)
       .then((result) => {
         if (isMounted) setTopics(result)
       })
@@ -49,7 +50,7 @@ function useTopics(): UseTopicsReturn {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [includeRetired])
 
   // 4. Return
   return { topics, isLoading }
