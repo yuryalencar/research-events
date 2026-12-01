@@ -4,11 +4,9 @@ import type { JSX } from "react"
 import { useTranslations } from "next-intl"
 
 import { useTopics } from "@/hooks/useTopics"
+import { MAX_TOPICS } from "@/lib/constants"
 
 // --- Types & Props ---
-
-// MAX_TOPICS mirrors maxTopicsPerEvent in backend/internal/service/event.go.
-const MAX_TOPICS = 5
 
 interface TopicPickerProps {
   selected: string[] // Topic slugs
@@ -56,12 +54,12 @@ function TopicPicker({ selected, onChange, hasError = false }: TopicPickerProps)
           </label>
         )
       })}
-      <p className="text-xs text-muted-foreground">{t("topicsHint")}</p>
+      <p className="text-xs text-muted-foreground">{t("topicsHint", { max: MAX_TOPICS })}</p>
     </fieldset>
   )
 }
 
 // --- Export ---
 
-export { TopicPicker, MAX_TOPICS }
+export { TopicPicker }
 export type { TopicPickerProps }

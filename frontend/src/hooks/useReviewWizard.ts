@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react"
 
 import { reviewEvent } from "@/lib/api/admin"
+import { MAX_TOPICS } from "@/lib/constants"
 import type {
   EventListItem,
   EventStatus,
@@ -54,9 +55,6 @@ interface UseReviewWizardReturn {
   reject: (reason: string) => Promise<void>
   clearSuccess: () => void
 }
-
-// MAX_TOPICS mirrors maxTopicsPerEvent in backend/internal/service/event.go.
-const MAX_TOPICS = 5
 
 // --- Pure helpers ---
 

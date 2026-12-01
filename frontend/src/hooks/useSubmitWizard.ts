@@ -2,6 +2,7 @@ import { useState, useCallback, useRef } from "react"
 
 import { submitEvent } from "@/lib/api/events"
 import { ApiError } from "@/lib/api/client"
+import { MAX_TOPICS } from "@/lib/constants"
 import type { DeadlineType, EventTier, SubmitEventResult } from "@/types/api"
 
 // --- Types ---
@@ -52,9 +53,6 @@ interface UseSubmitWizardReturn {
 }
 
 // --- Internals ---
-
-// MAX_TOPICS mirrors maxTopicsPerEvent in backend/internal/service/event.go.
-const MAX_TOPICS = 5
 
 const initialFormData: WizardFormData = {
   submitterName: "",

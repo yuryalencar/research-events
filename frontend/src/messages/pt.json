@@ -150,7 +150,7 @@
       "slug": "Slug",
       "slugHint": "Identificador curto e único, ex.: MODELS2026. Você define isso.",
       "topics": "Temas",
-      "topicsHint": "Escolha de 1 a 5 temas.",
+      "topicsHint": "Escolha de 1 a {max} temas.",
       "topicsLoading": "Carregando temas…",
       "tier": "Classificação",
       "tierPlaceholder": "Sem classificação — não tenho certeza",

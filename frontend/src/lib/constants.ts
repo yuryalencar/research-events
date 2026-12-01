@@ -10,4 +10,8 @@ const MIN_FILTER_YEAR = 2000
 // TIERS mirrors the events_tier_check CHECK constraint in the backend.
 const TIERS: readonly string[] = ["A*", "A", "B", "C", "unranked"]
 
-export { APP_VERSION, GITHUB_REPO_URL, GITHUB_PROFILE_URL, ADMIN_EMAIL, MIN_FILTER_YEAR, TIERS }
+// MAX_TOPICS mirrors maxTopicsPerEvent in backend/internal/service/event.go:
+// an Event carries between 1 and MAX_TOPICS Topics.
+const MAX_TOPICS = 5
+
+export { APP_VERSION, GITHUB_REPO_URL, GITHUB_PROFILE_URL, ADMIN_EMAIL, MIN_FILTER_YEAR, TIERS, MAX_TOPICS }

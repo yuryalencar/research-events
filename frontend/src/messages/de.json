@@ -150,7 +150,7 @@
       "slug": "Slug",
       "slugHint": "Kurze, eindeutige Kennung, z.B. MODELS2026. Du legst diesen fest.",
       "topics": "Themen",
-      "topicsHint": "Wähle 1 bis 5 Themen.",
+      "topicsHint": "Wähle 1 bis {max} Themen.",
       "topicsLoading": "Themen werden geladen…",
       "tier": "Einstufung",
       "tierPlaceholder": "Ohne Wertung — ich bin nicht sicher",

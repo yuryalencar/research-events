@@ -150,7 +150,7 @@
       "slug": "Slug",
       "slugHint": "Short unique identifier, e.g. MODELS2026. You define this.",
       "topics": "Topics",
-      "topicsHint": "Choose between 1 and 5 Topics.",
+      "topicsHint": "Choose between 1 and {max} Topics.",
       "topicsLoading": "Loading topics…",
       "tier": "Tier",
       "tierPlaceholder": "Unranked — I'm not sure",
