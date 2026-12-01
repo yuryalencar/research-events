@@ -957,3 +957,31 @@ func TestEventRepository_Submit_UnknownTopic_ReturnsErrUnknownTopicAndCreatesNot
 	_, findErr := repo.FindActiveBySlug(context.Background(), "NOPE2026")
 	assert.ErrorIs(t, findErr, repository.ErrNotFound, "no Event row is left behind")
 }
+
+func TestEventRepository_Submit_RetiredTopic_ReturnsErrRetiredTopicAndCreatesNothing(t *testing.T) {
+	// Ticket #3: "Retired Topics ... cannot be chosen for new [Events]"
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "computer-science"), time.Now())
+	require.NoError(t, err)
+
+	repo := repository.NewEventRepository(tx)
+	event, deadlines, submitter := newSubmission("RETIRED2026", "ana@example.com")
+	event.Topics = []model.Topic{{Slug: "computer-science"}}
+
+	_, err = repo.Submit(context.Background(), event, deadlines, submitter)
+
+	require.ErrorIs(t, err, repository.ErrRetiredTopic)
+	assert.Contains(t, err.Error(), "computer-science")
+	_, findErr := repo.FindActiveBySlug(context.Background(), "RETIRED2026")
+	assert.ErrorIs(t, findErr, repository.ErrNotFound)
+}
+
+// topicIDBySlug looks up a seeded Topic's ID for tests that need to change it.
+func topicIDBySlug(t *testing.T, tx *gorm.DB, slug string) uint {
+	t.Helper()
+	var topic model.Topic
+	require.NoError(t, tx.Where("slug = ?", slug).First(&topic).Error)
+	return topic.ID
+}

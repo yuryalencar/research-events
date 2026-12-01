@@ -1,10 +1,10 @@
 endpoint: GET /api/v1/topics
 
 description: >
-  Public endpoint that lists every Topic an event can be tagged with, ordered by
+  Public endpoint that lists every ACTIVE (not retired) Topic an event can be tagged with, ordered by
   name. The submit form, the review form and the globe filter panel all load it
-  on page open. Topic management (create / rename / delete) is a separate,
-  admin-only feature.
+  on page open. Topic management (create / rename / retire) is a separate,
+  admin-only feature: see admin-topics-manage.yaml.
 
 request:
   auth: none

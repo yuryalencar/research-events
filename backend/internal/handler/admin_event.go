@@ -157,7 +157,7 @@ func (h *AdminEventHandler) Review(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := h.eventRepo.Review(r.Context(), updated, auditLog)
-	if errors.Is(err, repository.ErrUnknownTopic) {
+	if errors.Is(err, repository.ErrUnknownTopic) || errors.Is(err, repository.ErrRetiredTopic) {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 		return
 	}

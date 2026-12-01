@@ -289,3 +289,45 @@ func TestEventRepository_Review_UnknownTopic_ReturnsErrUnknownTopicAndChangesNot
 	assert.Equal(t, event.Name, reloaded.Name, "the whole review rolls back")
 	assert.Equal(t, []string{"computer-science"}, topicSlugsOf(reloaded))
 }
+
+func TestEventRepository_Review_KeepsARetiredTopicAlreadyOnTheEvent(t *testing.T) {
+	// Ticket #3: "Retired Topics stay on existing Events"
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	repo := repository.NewEventRepository(tx)
+	event := newApprovedEvent(t, tx, "KEEPRET2026", "ana@example.com") // has computer-science
+	reviewer := newReviewer(t, tx, "admin@example.com")
+	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "computer-science"), time.Now())
+	require.NoError(t, err)
+
+	updated := event
+	updated.LastUpdatedByID = reviewer.ID
+	updated.Topics = []model.Topic{{Slug: "computer-science"}, {Slug: "software-engineering"}}
+	auditLog := model.AuditLog{EntityType: model.AuditEntityEvent, EntityID: event.ID, Action: model.AuditActionUpdated, ChangedByID: reviewer.ID}
+
+	got, err := repo.Review(context.Background(), updated, auditLog)
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"computer-science", "software-engineering"}, topicSlugsOf(got))
+}
+
+func TestEventRepository_Review_RejectsAddingARetiredTopicTheEventDidNotHave(t *testing.T) {
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	repo := repository.NewEventRepository(tx)
+	event := newApprovedEvent(t, tx, "ADDRET2026", "ana@example.com") // has computer-science only
+	reviewer := newReviewer(t, tx, "admin@example.com")
+	_, err := repository.NewTopicRepository(tx).Retire(context.Background(), topicIDBySlug(t, tx, "software-engineering"), time.Now())
+	require.NoError(t, err)
+
+	updated := event
+	updated.LastUpdatedByID = reviewer.ID
+	updated.Topics = []model.Topic{{Slug: "computer-science"}, {Slug: "software-engineering"}}
+	auditLog := model.AuditLog{EntityType: model.AuditEntityEvent, EntityID: event.ID, Action: model.AuditActionUpdated, ChangedByID: reviewer.ID}
+
+	_, err = repo.Review(context.Background(), updated, auditLog)
+
+	assert.ErrorIs(t, err, repository.ErrRetiredTopic)
+}

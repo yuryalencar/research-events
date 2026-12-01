@@ -16,6 +16,7 @@ const (
 	AuditEntityEvent    AuditEntityType = "event"
 	AuditEntityDeadline AuditEntityType = "deadline"
 	AuditEntityUser     AuditEntityType = "user" // extended for account unlock
+	AuditEntityTopic    AuditEntityType = "topic"
 )
 
 // AuditAction describes what happened to the entity.
@@ -33,6 +34,7 @@ const (
 	AuditActionDeadlineCancelled   AuditAction = "deadline_cancelled"
 	AuditActionRoleChanged         AuditAction = "role_changed"
 	AuditActionPasswordChanged     AuditAction = "password_changed"
+	AuditActionRetired             AuditAction = "retired"
 )
 
 // JSONB is a byte slice that maps to a Postgres jsonb column.

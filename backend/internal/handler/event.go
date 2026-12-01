@@ -116,7 +116,7 @@ func (h *EventHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	event, deadlines, submitter := service.BuildSubmission(input)
 
 	created, err := h.eventRepo.Submit(r.Context(), event, deadlines, submitter)
-	if errors.Is(err, repository.ErrUnknownTopic) {
+	if errors.Is(err, repository.ErrUnknownTopic) || errors.Is(err, repository.ErrRetiredTopic) {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 		return
 	}

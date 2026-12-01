@@ -155,3 +155,29 @@ func TestBuildHandler_List_FilterByUnrelatedTopic_ReturnsNoEvents(t *testing.T) 
 	assert.Empty(t, got)
 	assert.Equal(t, int64(0), total)
 }
+
+func TestBuildHandler_Submit_WithRetiredTopic_ReturnsValidationError(t *testing.T) {
+	// Ticket #3 criterion: "Retired Topics ... cannot be chosen for new [Events]"
+	tx, rollback := beginTx(t)
+	defer rollback()
+	require.NoError(t, tx.Exec("UPDATE topics SET retired_at = NOW() WHERE slug = 'software-engineering'").Error)
+
+	rec := postSubmit(t, tx, submitBody("TOPICS-RETIRED", []string{"computer-science", "software-engineering"}))
+
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "software-engineering")
+}
+
+func TestBuildHandler_ListTopics_HidesRetiredTopics(t *testing.T) {
+	tx, rollback := beginTx(t)
+	defer rollback()
+	require.NoError(t, tx.Exec("UPDATE topics SET retired_at = NOW() WHERE slug = 'software-engineering'").Error)
+
+	h := BuildHandler(testConfig(), tx, health.NewRegistry(), discardLogger, noop.NewTracerProvider())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/topics", nil))
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "software-engineering")
+	assert.Contains(t, rec.Body.String(), "computer-science")
+}

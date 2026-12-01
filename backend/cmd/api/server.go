@@ -44,6 +44,7 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	eventHandler := handler.NewEventHandler(eventRepo, logger)
 	userHandler := handler.NewUserHandler(userRepo, logger)
 	topicHandler := handler.NewTopicHandler(topicRepo, logger)
+	adminTopicHandler := handler.NewAdminTopicHandler(topicRepo, auditRepo, logger)
 
 	// --- Middleware ---
 	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret, userRepo)
@@ -172,6 +173,15 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 			),
 		),
 	)
+
+	// Topic management — admin only. Retire (not delete) keeps Topics on existing Events.
+	adminOnly := func(h http.HandlerFunc) http.Handler {
+		return authMiddleware.RequireAuth(middleware.RequireRole("admin")(h))
+	}
+	mux.Handle("GET /api/v1/admin/topics", adminOnly(adminTopicHandler.List))
+	mux.Handle("POST /api/v1/admin/topics", adminOnly(adminTopicHandler.Create))
+	mux.Handle("PATCH /api/v1/admin/topics/{id}", adminOnly(adminTopicHandler.Rename))
+	mux.Handle("POST /api/v1/admin/topics/{id}/retire", adminOnly(adminTopicHandler.Retire))
 
 	// Admin/moderator endpoint — RequireAuth then RequireRole("admin", "moderator").
 	mux.Handle("PATCH /api/v1/admin/events/{id}/review",

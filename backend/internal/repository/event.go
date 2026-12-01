@@ -145,7 +145,7 @@ func (r *eventRepository) Submit(ctx context.Context, event model.Event, deadlin
 			return err
 		}
 
-		topics, err := resolveTopics(tx, event.Topics)
+		topics, err := resolveTopics(tx, event.Topics, nil)
 		if err != nil {
 			return err
 		}
@@ -286,7 +286,10 @@ func preloadEventAssociations(db *gorm.DB) *gorm.DB {
 // resolveTopics replaces slug-only Topic stubs with the stored Topic rows, inside
 // tx so the lookup and the write that follows see the same data. It returns
 // ErrUnknownTopic (wrapping the offending slug) if any slug has no row.
-func resolveTopics(tx *gorm.DB, stubs []model.Topic) ([]model.Topic, error) {
+//
+// A retired Topic is rejected with ErrRetiredTopic unless its slug is in
+// keepRetired — the Topics the Event already carries (nil for a new Event).
+func resolveTopics(tx *gorm.DB, stubs []model.Topic, keepRetired map[string]bool) ([]model.Topic, error) {
 	slugs := make([]string, 0, len(stubs))
 	for _, stub := range stubs {
 		slugs = append(slugs, stub.Slug)
@@ -307,6 +310,9 @@ func resolveTopics(tx *gorm.DB, stubs []model.Topic) ([]model.Topic, error) {
 		topic, ok := bySlug[stub.Slug]
 		if !ok {
 			return nil, fmt.Errorf("%w: %q", ErrUnknownTopic, stub.Slug)
+		}
+		if topic.RetiredAt != nil && !keepRetired[topic.Slug] {
+			return nil, fmt.Errorf("%w: %q", ErrRetiredTopic, stub.Slug)
 		}
 		resolved = append(resolved, topic)
 	}

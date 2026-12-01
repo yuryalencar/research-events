@@ -13,7 +13,17 @@ import (
 
 func (r *eventRepository) Review(ctx context.Context, updated model.Event, auditLog model.AuditLog) (model.Event, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		topics, err := resolveTopics(tx, updated.Topics)
+		// Retired Topics the Event already has may stay; new ones may not be added.
+		var current []model.Topic
+		if err := tx.Model(&model.Event{Model: gorm.Model{ID: updated.ID}}).Association("Topics").Find(&current); err != nil {
+			return err
+		}
+		keep := make(map[string]bool, len(current))
+		for _, topic := range current {
+			keep[topic.Slug] = true
+		}
+
+		topics, err := resolveTopics(tx, updated.Topics, keep)
 		if err != nil {
 			return err
 		}

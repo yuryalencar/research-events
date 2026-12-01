@@ -23,6 +23,17 @@ var ErrNotFound = errors.New("record not found")
 // message carries the offending slug for the API's 400 response.
 var ErrUnknownTopic = errors.New("topic is not recognized")
 
+// ErrRetiredTopic is returned when an Event is saved with a retired Topic it
+// does not already carry. Retired Topics stay on existing Events only.
+var ErrRetiredTopic = errors.New("topic is retired")
+
+// ErrTopicNameTaken is returned when a Topic's name (case-insensitive) or slug
+// collides with another Topic's.
+var ErrTopicNameTaken = errors.New("topic name is already taken")
+
+// ErrTopicRetired is returned when retiring a Topic that is already retired.
+var ErrTopicRetired = errors.New("topic is already retired")
+
 // --- Interface ---
 
 // UserRepository defines all persistence operations for the User model.
