@@ -262,6 +262,22 @@ func enrichEvent(e *Event, year int) {
 
 ---
 
+## Local Development
+
+**Always run the app against the local test database — never production.** `backend/.env` contains an active production `DATABASE_URL`, so a bare `go run ./cmd/api` connects to production. Override it explicitly:
+
+```bash
+# Backend → local test DB (docker compose postgres_test on :5433)
+cd backend && DATABASE_URL="postgres://postgres:postgres@localhost:5433/research_events_test?sslmode=disable" go run ./cmd/api
+# Frontend → that backend
+cd frontend && BACKEND_URL=http://localhost:8080 pnpm dev
+make migrate-test-up   # keep the test DB migrated (never `make migrate-up` with a production DATABASE_URL exported)
+```
+
+**Development login:** an admin exists only in the local test database: `dev@research-events.test` (role `admin`). Its password and DB URL are in the git-ignored **`.test-user`** file at the repo root — read it from there; never commit it or copy the password into docs, chat or code. Use this user for manual testing, `/demo` recordings and browser checks. If the file or user is missing, recreate it: insert an admin into `postgres_test` with a bcrypt (cost 12) hash and rewrite `.test-user`.
+
+---
+
 ## Monitoring & Observability
 
 ### Sentry
