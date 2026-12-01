@@ -288,7 +288,7 @@ func enrichEvent(e *Event, year int) {
 - Backend validates all input — never trust the frontend
 - JWT stored in HTTP-only cookie only — never in localStorage or a JS-readable cookie
 - Admin routes (`/admin/*`) protected by JWT middleware on both frontend (redirect) and backend (401)
-- Event submissions always created with `status=pending` — never auto-approved
+- Event submissions always created with `status=pending` — never auto-approved (the only exception is a clean **Imported event**; see `docs/adr/0001-auto-approve-clean-imported-events.md`)
 - **Deadlines are immutable once created** — never UPDATE a deadline row; always INSERT a new one and mark the old as `is_active=false`
 - **Every state change writes an AuditLog row** — this is non-negotiable; do not skip it even in tests
 - The `domain` field is an extensible string enum — never hardcode domain-specific logic outside of validation
@@ -1206,3 +1206,18 @@ This project has two explicit learning tracks running in parallel. Claude must s
 - **Frontend (Vercel):** Set `NEXT_PUBLIC_API_URL` env var pointing to Fly.io backend
 - **Backend (Fly.io):** Uses `fly secrets` for `DATABASE_URL`, `JWT_SECRET`
 - **Migrations:** Run `make migrate-up` as part of the deploy pipeline before the new binary starts
+
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for yuryalencar/research-events (via `gh`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-label vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
