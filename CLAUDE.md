@@ -291,7 +291,7 @@ func enrichEvent(e *Event, year int) {
 - Event submissions always created with `status=pending` — never auto-approved (the only exception is a clean **Imported event**; see `docs/adr/0001-auto-approve-clean-imported-events.md`)
 - **Deadlines are immutable once created** — never UPDATE a deadline row; always INSERT a new one and mark the old as `is_active=false`
 - **Every state change writes an AuditLog row** — this is non-negotiable; do not skip it even in tests
-- The `domain` field is an extensible string enum — never hardcode domain-specific logic outside of validation
+- An Event has 1 to 5 **Topics** (many-to-many via `event_topics`, referenced by slug) — never hardcode Topic-specific logic outside of validation; the list comes from `GET /api/v1/topics`
 - Globe viewport filtering uses bounding box queries on `latitude`/`longitude` columns (ensure they are indexed)
 
 ---
@@ -400,7 +400,7 @@ type SubmitEventInput struct {
     Longitude float64
     StartDate time.Time
     EndDate   time.Time
-    Domain    string
+    Topics    []string // Topic slugs, 1 to 5
     Website   string
     Submitter SubmitterInput
 }
@@ -523,7 +523,7 @@ type Event struct {
     StartDate       time.Time   `gorm:"not null"`
     EndDate         time.Time   `gorm:"not null"`
     WebsiteURL      string      `gorm:"not null"`
-    Domain          string      `gorm:"not null;index"`
+    Topics          []Topic     `gorm:"many2many:event_topics"`
     Status          EventStatus `gorm:"not null;default:pending"`
     Year            int         `gorm:"not null;index"`
     CreatedByID     uint
@@ -644,7 +644,7 @@ export type { EventCardProps }
 interface UseFiltersReturn {
   filters: EventFilters
   setYear: (year: number) => void
-  setDomain: (domain: string) => void
+  setTopic: (topic: string | undefined) => void
   reset: () => void
 }
 
@@ -652,16 +652,16 @@ interface UseFiltersReturn {
 function useFilters(initialYear: number): UseFiltersReturn {
   // 1. State declarations — all useState / useReducer at the top
   const [year, setYear] = useState(initialYear)
-  const [domain, setDomain] = useState<string | null>(null)
+  const [topic, setTopic] = useState<string | undefined>(undefined)
 
   // 2. Derived values — useMemo / computed values from state
-  const filters = useMemo<EventFilters>(() => ({ year, domain }), [year, domain])
+  const filters = useMemo<EventFilters>(() => ({ year, topic }), [year, topic])
 
   // 3. Handlers — event handlers and callbacks
   const handleSetYear = useCallback((y: number) => setYear(y), [])
   const reset = useCallback(() => {
     setYear(initialYear)
-    setDomain(null)
+    setTopic(undefined)
   }, [initialYear])
 
   // 4. Effects — useEffect always last, one per concern
@@ -670,7 +670,7 @@ function useFilters(initialYear: number): UseFiltersReturn {
   }, [filters])
 
   // 5. Return — always return a named object, never a tuple (except for simple toggle hooks)
-  return { filters, setYear: handleSetYear, setDomain, reset }
+  return { filters, setYear: handleSetYear, setTopic, reset }
 }
 
 // --- Export ---

@@ -57,7 +57,7 @@ For the selected event, the panel shows:
 - Dates: `start_date` – `end_date`
 - Location: `city`, `country`
 - Website: `website_url` as a clickable link (opens in a new tab)
-- Domain (raw string, e.g. `computer_science`)
+- Topics: one badge per Topic (`topics[]`, shown by `name`, e.g. "Computer Science")
 - Tier: shown as a badge, **only when `tier !== "unranked"`** (e.g. `A*`,
   `A`, `B`, `C`). `"unranked"` shows no badge.
 - Active deadlines (`deadlines[]`, already filtered to `is_active=true` by

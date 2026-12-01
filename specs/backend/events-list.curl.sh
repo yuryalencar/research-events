@@ -16,9 +16,9 @@ curl -s -X GET "$BASE_URL/api/v1/events?status=pending" | jq .
 echo "==> 200 year=2025"
 curl -s -X GET "$BASE_URL/api/v1/events?year=2025" | jq .
 
-# 200 — combine domain, country (case-insensitive), tier, first_deadline_month and bbox (AND)
+# 200 — combine topic, country (case-insensitive), tier, first_deadline_month and bbox (AND)
 echo "==> 200 combined filters"
-curl -s -X GET "$BASE_URL/api/v1/events?year=2026&domain=computer_science&country=brazil&status=approved&tier=A&first_deadline_month=6&bbox=-180,-90,180,90" | jq .
+curl -s -X GET "$BASE_URL/api/v1/events?year=2026&topic=computer-science&country=brazil&status=approved&tier=A&first_deadline_month=6&bbox=-180,-90,180,90" | jq .
 
 # 200 — pagination: page 2, page_size 10
 echo "==> 200 pagination page=2&page_size=10"
@@ -44,9 +44,13 @@ curl -s -X GET "$BASE_URL/api/v1/events?year=abc" | jq .
 echo "==> 400 invalid status"
 curl -s -X GET "$BASE_URL/api/v1/events?status=foo" | jq .
 
-# 400 — ?domain=foo (not in enum)
-echo "==> 400 invalid domain"
-curl -s -X GET "$BASE_URL/api/v1/events?domain=medicine" | jq .
+# 200 — filter by Topic slug (matches events having it among several Topics)
+echo "==> 200 topic=software-engineering"
+curl -s -X GET "$BASE_URL/api/v1/events?topic=software-engineering" | jq .
+
+# 200 — unknown Topic slug is not an error: empty result
+echo "==> 200 unknown topic returns an empty list"
+curl -s -X GET "$BASE_URL/api/v1/events?topic=medicine" | jq .
 
 # 400 — ?tier=foo (not in enum)
 echo "==> 400 invalid tier"

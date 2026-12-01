@@ -25,6 +25,18 @@ curl -sb "$COOKIE_JAR" -X PATCH "$BASE_URL/api/v1/admin/events/2/review" \
     }
   }' | jq .
 
+# 200 — replace the event's whole Topic set while approving (audit diff gets a "topics" key)
+echo "==> 200 approve event id=4 and replace its Topics"
+curl -sb "$COOKIE_JAR" -X PATCH "$BASE_URL/api/v1/admin/events/4/review" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "approve", "event": {"topics": ["computer-science", "software-engineering"]}}' | jq .
+
+# 400 — event.topics contains an unknown slug
+echo "==> 400 unknown topic in review edit"
+curl -sb "$COOKIE_JAR" -X PATCH "$BASE_URL/api/v1/admin/events/4/review" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "approve", "event": {"topics": ["medicine"]}}' | jq .
+
 # 200 — reject an event with a required reason
 echo "==> 200 reject event id=3 with reason"
 curl -sb "$COOKIE_JAR" -X PATCH "$BASE_URL/api/v1/admin/events/3/review" \

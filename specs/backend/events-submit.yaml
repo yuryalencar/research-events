@@ -17,7 +17,8 @@ request:
     start_date: string, ISO date (required)
     end_date: string, ISO date (required, must be >= start_date)
     website_url: string (required, must be a valid http/https URL)
-    domain: string (required, enum: ["computer_science"])
+    topics: array of string (required, 1 to 5 unique Topic slugs, e.g. ["computer-science"])
+      # Slugs come from GET /api/v1/topics. Unknown slugs are rejected.
     tier: string (optional, enum: ["A*", "A", "B", "C", "unranked"], default "unranked")
       # CORE-style conference ranking. Most submitters won't know it — omit to
       # default to "unranked"; admins/moderators can set it later during review.
@@ -45,7 +46,7 @@ responses:
         start_date: string
         end_date: string
         website_url: string
-        domain: string
+        topics: array of { id: number, slug: string, name: string }
         tier: "A*" | "A" | "B" | "C" | "unranked"
         status: "pending"
         created_by:
@@ -75,7 +76,9 @@ responses:
 
 rules:
   - All event fields are mandatory, including website_url — an event must be a complete, citable record
-  - domain is an extensible string enum; only "computer_science" is valid for now
+  - topics replaces the former single "domain" field. An event has 1 to 5 Topics, each
+    referenced by slug; slugs are resolved against the topics table inside the submit
+    transaction (see migrations/011 and 012)
   - tier is optional; omitted or empty string defaults to "unranked" (events.tier
     is NOT NULL DEFAULT 'unranked' — see migrations/006_add_tier_to_events.sql)
   - tier must be one of "A*", "A", "B", "C", "unranked" (events_tier_check CHECK constraint)
@@ -113,7 +116,9 @@ border_cases:
   - Missing any required field (event or submitter) → 400 VALIDATION_ERROR
   - Invalid submitter.email format → 400 VALIDATION_ERROR
   - website_url not a valid http/https URL → 400 VALIDATION_ERROR
-  - domain not in the allowed enum → 400 VALIDATION_ERROR
+  - topics missing, empty, more than 5, containing an empty value or a duplicate → 400 VALIDATION_ERROR
+  - topics containing a slug that does not exist → 400 VALIDATION_ERROR ("topic is not recognized")
+  - legacy "domain" field sent → ignored; topics is still required → 400 VALIDATION_ERROR
   - tier omitted or empty string → allowed, 201, tier="unranked"
   - tier not in the allowed enum (e.g. "S") → 400 VALIDATION_ERROR
   - latitude/longitude out of range → 400 VALIDATION_ERROR

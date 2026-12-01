@@ -27,7 +27,7 @@ Adds a floating toggle button on the homepage that lets desktop users switch bet
 - Each card displays:
   - Event name + year
   - Country, city
-  - Domain, tier
+  - Topics, tier
   - Start date – End date
   - Next active deadline (label + date), or "No upcoming deadlines" if none
 - Each card has an expand toggle
