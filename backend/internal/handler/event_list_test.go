@@ -241,3 +241,32 @@ func TestEventHandler_List_RepositoryError_ReturnsInternalError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Equal(t, "INTERNAL_ERROR", responseCode(t, rec))
 }
+
+func TestEventHandler_List_ExposesFullNameSummaryNote(t *testing.T) {
+	// Issue #4: list/detail responses expose the three fields.
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	event := model.Event{Name: "ICSE", FullName: "Intl Conf on SE", Summary: "Sum", Note: "Note", Year: time.Now().Year()}
+	repo := mocks.NewMockEventRepository(ctrl)
+	repo.EXPECT().ListEvents(gomock.Any(), gomock.Any()).Return([]model.Event{event}, int64(1), nil)
+
+	h := handler.NewEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.List(rec, listReq("/api/v1/events"))
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var resp struct {
+		Data []struct {
+			FullName string `json:"full_name"`
+			Summary  string `json:"summary"`
+			Note     string `json:"note"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	require.Len(t, resp.Data, 1)
+	assert.Equal(t, "Intl Conf on SE", resp.Data[0].FullName)
+	assert.Equal(t, "Sum", resp.Data[0].Summary)
+	assert.Equal(t, "Note", resp.Data[0].Note)
+}

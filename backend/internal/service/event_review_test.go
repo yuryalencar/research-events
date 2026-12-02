@@ -7,6 +7,7 @@ package service_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -519,4 +520,51 @@ func TestValidateEditedEvent_SixTopics_ReturnsError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "between 1 and 5")
+}
+
+// --- Full name, Summary and Note (issue #4) ---
+
+func TestApplyReview_EditsFullNameSummaryNote(t *testing.T) {
+	existing := approvedEvent()
+
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event: &service.EventEditInput{
+			FullName: ptrString("Full"),
+			Summary:  ptrString("Sum"),
+			Note:     ptrString("Note"),
+		},
+	}, adminReviewer())
+
+	assert.Equal(t, "Full", updated.FullName)
+	assert.Equal(t, "Sum", updated.Summary)
+	assert.Equal(t, "Note", updated.Note)
+	assert.Empty(t, existing.FullName, "input must not be mutated")
+}
+
+func TestValidateEditedEvent_SummaryOver280_ReturnsError(t *testing.T) {
+	event := approvedEvent()
+	event.Summary = strings.Repeat("a", 281)
+
+	err := service.ValidateEditedEvent(event)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "summary")
+}
+
+func TestBuildReviewAuditLog_RecordsFullNameSummaryNoteChanges(t *testing.T) {
+	existing := approvedEvent()
+	updated := existing
+	updated.FullName = "Full"
+	updated.Summary = "Sum"
+	updated.Note = "Note"
+
+	log, err := service.BuildReviewAuditLog(existing, updated, adminReviewer(), nil)
+
+	require.NoError(t, err)
+	var diff map[string]map[string]any
+	require.NoError(t, json.Unmarshal(log.Diff, &diff))
+	assert.Equal(t, "Full", diff["full_name"]["after"])
+	assert.Equal(t, "Sum", diff["summary"]["after"])
+	assert.Equal(t, "Note", diff["note"]["after"])
 }

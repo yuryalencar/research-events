@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -509,4 +510,59 @@ func TestEventHandler_Submit_RejectedSlugReusable_ReturnsCreated(t *testing.T) {
 	h.Submit(rec, submitReq(t, validSubmitBody()))
 
 	assert.Equal(t, http.StatusCreated, rec.Code)
+}
+
+// --- Full name, Summary and Note (issue #4) ---
+
+func TestEventHandler_Submit_WithFullNameSummaryNote_PersistsAndReturnsThem(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	repo.EXPECT().FindActiveBySlug(gomock.Any(), "MODELS2026").Return(model.Event{}, repository.ErrNotFound)
+	repo.EXPECT().Submit(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ any, event model.Event, deadlines []model.Deadline, submitter model.User) (model.Event, error) {
+			assert.Equal(t, "Long official name", event.FullName)
+			event.ID = 1
+			return event, nil
+		})
+
+	h := handler.NewEventHandler(repo, testLogger)
+	body := validSubmitBody()
+	body["full_name"] = "Long official name"
+	body["summary"] = "About the event."
+	body["note"] = "Abstract due Jan 15"
+	rec := httptest.NewRecorder()
+
+	h.Submit(rec, submitReq(t, body))
+
+	require.Equal(t, http.StatusCreated, rec.Code)
+	var resp struct {
+		Data struct {
+			FullName string `json:"full_name"`
+			Summary  string `json:"summary"`
+			Note     string `json:"note"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&resp))
+	assert.Equal(t, "Long official name", resp.Data.FullName)
+	assert.Equal(t, "About the event.", resp.Data.Summary)
+	assert.Equal(t, "Abstract due Jan 15", resp.Data.Note)
+}
+
+func TestEventHandler_Submit_SummaryTooLong_ReturnsValidationError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	repo := mocks.NewMockEventRepository(ctrl) // no calls expected: rejected before the repository
+
+	h := handler.NewEventHandler(repo, testLogger)
+	body := validSubmitBody()
+	body["summary"] = strings.Repeat("a", 281)
+	rec := httptest.NewRecorder()
+
+	h.Submit(rec, submitReq(t, body))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "summary")
+	assert.Equal(t, "VALIDATION_ERROR", responseCode(t, rec))
 }

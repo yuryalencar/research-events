@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yuryalencar/research-events/internal/model"
 )
@@ -15,6 +16,9 @@ import (
 // request body defined in specs/backend/events-submit.yaml.
 type SubmitEventInput struct {
 	Name       string
+	FullName   string // optional, max maxFullNameLength characters
+	Summary    string // optional, max maxSummaryLength characters
+	Note       string // optional, max maxNoteLength characters
 	Slug       string
 	Country    string
 	City       string
@@ -40,6 +44,14 @@ type SubmitterInput struct {
 // maxTopicsPerEvent caps how many Topics one Event can carry, so a submission
 // cannot tag itself with every research area to show up in every filter.
 const maxTopicsPerEvent = 5
+
+// Length limits for the optional text fields, counted in characters (runes), not bytes,
+// so accented or CJK text is not penalised.
+const (
+	maxFullNameLength = 300
+	maxSummaryLength  = 280
+	maxNoteLength     = 500
+)
 
 // allowedTiers mirrors the events_tier_check CHECK constraint in
 // migrations/006_add_tier_to_events.sql — this is a closed enum.
@@ -70,6 +82,9 @@ var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 func ValidateSubmitEventInput(input SubmitEventInput) error {
 	if err := validateEventFields(eventFieldsInput{
 		Name:       input.Name,
+		FullName:   input.FullName,
+		Summary:    input.Summary,
+		Note:       input.Note,
 		Slug:       input.Slug,
 		Country:    input.Country,
 		City:       input.City,
@@ -102,6 +117,9 @@ func ValidateSubmitEventInput(input SubmitEventInput) error {
 func BuildEventFromInput(input SubmitEventInput) model.Event {
 	return model.Event{
 		Name:       input.Name,
+		FullName:   input.FullName,
+		Summary:    input.Summary,
+		Note:       input.Note,
 		Slug:       input.Slug,
 		Country:    input.Country,
 		City:       input.City,
@@ -164,6 +182,9 @@ func normalizeTier(tier string) string {
 // looks like. Tier must already be normalized (see normalizeTier) before calling.
 type eventFieldsInput struct {
 	Name       string
+	FullName   string
+	Summary    string
+	Note       string
 	Slug       string
 	Country    string
 	City       string
@@ -184,6 +205,15 @@ type eventFieldsInput struct {
 func validateEventFields(f eventFieldsInput) error {
 	if f.Name == "" {
 		return fmt.Errorf("name is required")
+	}
+	if utf8.RuneCountInString(f.FullName) > maxFullNameLength {
+		return fmt.Errorf("full_name must be at most %d characters", maxFullNameLength)
+	}
+	if utf8.RuneCountInString(f.Summary) > maxSummaryLength {
+		return fmt.Errorf("summary must be at most %d characters", maxSummaryLength)
+	}
+	if utf8.RuneCountInString(f.Note) > maxNoteLength {
+		return fmt.Errorf("note must be at most %d characters", maxNoteLength)
 	}
 	if f.Slug == "" {
 		return fmt.Errorf("slug is required")

@@ -20,6 +20,9 @@ request:
     topics: array of string (required, 1 to 5 unique Topic slugs, e.g. ["computer-science"])
       # Slugs come from GET /api/v1/topics. Unknown slugs are rejected.
     tier: string (optional, enum: ["A*", "A", "B", "C", "unranked"], default "unranked")
+    full_name: string (optional, max 300 characters, default "")
+    summary: string (optional, max 280 characters, our own wording, default "")
+    note: string (optional, max 500 characters, plain text, default "")
       # CORE-style conference ranking. Most submitters won't know it — omit to
       # default to "unranked"; admins/moderators can set it later during review.
     submitter:
@@ -82,6 +85,9 @@ rules:
   - tier is optional; omitted or empty string defaults to "unranked" (events.tier
     is NOT NULL DEFAULT 'unranked' — see migrations/006_add_tier_to_events.sql)
   - tier must be one of "A*", "A", "B", "C", "unranked" (events_tier_check CHECK constraint)
+  - full_name, summary and note are optional (stored as "" when omitted — migrations/014);
+    limits are counted in characters, not bytes; over the limit → 400 VALIDATION_ERROR
+    naming the field. The response also returns all three.
   - end_date must be >= start_date
   - Past dates are allowed (the event simply won't show under default "current year" filters)
   - latitude/longitude validated with standard geographic range checks only

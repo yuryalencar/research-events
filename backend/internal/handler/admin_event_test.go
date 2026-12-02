@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -470,4 +471,56 @@ func TestAdminEventHandler_Review_UnknownTopic_ReturnsValidationError(t *testing
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "VALIDATION_ERROR", responseCode(t, rec))
+}
+
+// --- Full name, Summary and Note (issue #4) ---
+
+func TestAdminEventHandler_Review_EditsFullNameSummaryNote_AreAuditedAndPersisted(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+	repo.EXPECT().Review(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ any, updated model.Event, log model.AuditLog) (model.Event, error) {
+			assert.Equal(t, "Full", updated.FullName)
+			assert.Equal(t, "Sum", updated.Summary)
+			assert.Equal(t, "Note", updated.Note)
+			assert.Contains(t, string(log.Diff), `"full_name"`)
+			assert.Contains(t, string(log.Diff), `"summary"`)
+			assert.Contains(t, string(log.Diff), `"note"`)
+			return updated, nil
+		})
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{
+		"action": "approve",
+		"event":  map[string]any{"full_name": "Full", "summary": "Sum", "note": "Note"},
+	}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestAdminEventHandler_Review_NoteTooLong_Returns400(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{
+		"action": "approve",
+		"event":  map[string]any{"note": strings.Repeat("a", 501)},
+	}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }

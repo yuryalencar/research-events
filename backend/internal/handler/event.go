@@ -26,6 +26,9 @@ type EventHandler struct {
 // submitEventRequest is the JSON body for POST /api/v1/events/submit.
 type submitEventRequest struct {
 	Name       string            `json:"name"`
+	FullName   string            `json:"full_name"`
+	Summary    string            `json:"summary"`
+	Note       string            `json:"note"`
 	Slug       string            `json:"slug"`
 	Country    string            `json:"country"`
 	City       string            `json:"city"`
@@ -221,6 +224,9 @@ func toSubmitEventInput(req submitEventRequest) (service.SubmitEventInput, error
 
 	return service.SubmitEventInput{
 		Name:       req.Name,
+		FullName:   req.FullName,
+		Summary:    req.Summary,
+		Note:       req.Note,
 		Slug:       req.Slug,
 		Country:    req.Country,
 		City:       req.City,
@@ -264,6 +270,9 @@ type deadlineResponse struct {
 type eventResponse struct {
 	ID         uint               `json:"id"`
 	Name       string             `json:"name"`
+	FullName   string             `json:"full_name"`
+	Summary    string             `json:"summary"`
+	Note       string             `json:"note"`
 	Slug       string             `json:"slug"`
 	Country    string             `json:"country"`
 	City       string             `json:"city"`
@@ -285,6 +294,9 @@ func toEventResponse(e model.Event) eventResponse {
 	return eventResponse{
 		ID:         e.ID,
 		Name:       e.Name,
+		FullName:   e.FullName,
+		Summary:    e.Summary,
+		Note:       e.Note,
 		Slug:       e.Slug,
 		Country:    e.Country,
 		City:       e.City,
@@ -338,6 +350,9 @@ type listMeta struct {
 type eventListItemResponse struct {
 	ID            uint               `json:"id"`
 	Name          string             `json:"name"`
+	FullName      string             `json:"full_name"`
+	Summary       string             `json:"summary"`
+	Note          string             `json:"note"`
 	Slug          string             `json:"slug"`
 	Country       string             `json:"country"`
 	City          string             `json:"city"`
@@ -363,6 +378,9 @@ func toEventListItemResponse(e model.Event) eventListItemResponse {
 	return eventListItemResponse{
 		ID:         e.ID,
 		Name:       e.Name,
+		FullName:   e.FullName,
+		Summary:    e.Summary,
+		Note:       e.Note,
 		Slug:       e.Slug,
 		Country:    e.Country,
 		City:       e.City,

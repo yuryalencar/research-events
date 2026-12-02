@@ -56,6 +56,9 @@ responses:
           topics: array of { id: number, slug: string, name: string }
           status: "pending" | "approved" | "rejected"
           tier: "A*" | "A" | "B" | "C" | "unranked"
+          full_name: string   # "" when not provided
+          summary: string     # "" when not provided
+          note: string        # "" when not provided
           year: number
           created_by:
             id: number

@@ -17,6 +17,9 @@ import (
 // unchanged" — only non-nil fields are applied by ApplyReview.
 type EventEditInput struct {
 	Name       *string
+	FullName   *string
+	Summary    *string
+	Note       *string
 	Slug       *string
 	Country    *string
 	City       *string
@@ -93,6 +96,9 @@ func ApplyReview(existing model.Event, input ReviewEventInput, reviewer model.Us
 func ValidateEditedEvent(event model.Event) error {
 	return validateEventFields(eventFieldsInput{
 		Name:       event.Name,
+		FullName:   event.FullName,
+		Summary:    event.Summary,
+		Note:       event.Note,
 		Slug:       event.Slug,
 		Country:    event.Country,
 		City:       event.City,
@@ -179,6 +185,15 @@ func applyEventEdits(existing model.Event, edits EventEditInput) model.Event {
 	if edits.Name != nil {
 		updated.Name = *edits.Name
 	}
+	if edits.FullName != nil {
+		updated.FullName = *edits.FullName
+	}
+	if edits.Summary != nil {
+		updated.Summary = *edits.Summary
+	}
+	if edits.Note != nil {
+		updated.Note = *edits.Note
+	}
 	if edits.Slug != nil {
 		updated.Slug = *edits.Slug
 	}
@@ -226,6 +241,15 @@ func buildReviewDiff(existing, updated model.Event) map[string]any {
 
 	if existing.Name != updated.Name {
 		diff["name"] = map[string]any{"before": existing.Name, "after": updated.Name}
+	}
+	if existing.FullName != updated.FullName {
+		diff["full_name"] = map[string]any{"before": existing.FullName, "after": updated.FullName}
+	}
+	if existing.Summary != updated.Summary {
+		diff["summary"] = map[string]any{"before": existing.Summary, "after": updated.Summary}
+	}
+	if existing.Note != updated.Note {
+		diff["note"] = map[string]any{"before": existing.Note, "after": updated.Note}
 	}
 	if existing.Slug != updated.Slug {
 		diff["slug"] = map[string]any{"before": existing.Slug, "after": updated.Slug}

@@ -27,7 +27,11 @@ const (
 type Event struct {
 	gorm.Model // embeds ID, CreatedAt, UpdatedAt, DeletedAt (soft delete)
 
-	Name       string      `gorm:"not null"`
+	Name string `gorm:"not null"`
+	// FullName, Summary and Note are optional free text; "" means not provided.
+	FullName   string      `gorm:"not null;default:''"`
+	Summary    string      `gorm:"not null;default:''"`
+	Note       string      `gorm:"not null;default:''"`
 	Slug       string      `gorm:"uniqueIndex;not null"`
 	Country    string      `gorm:"not null"`
 	City       string      `gorm:"not null"`

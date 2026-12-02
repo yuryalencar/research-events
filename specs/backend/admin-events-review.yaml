@@ -30,6 +30,9 @@ request:
       website_url: string
       topics: array of string (1 to 5 unique Topic slugs; replaces the whole set)
       tier: string
+      full_name: string  # max 300 characters; "" clears it
+      summary: string    # max 280 characters; "" clears it
+      note: string       # max 500 characters, plain text; "" clears it
 
 responses:
   200:

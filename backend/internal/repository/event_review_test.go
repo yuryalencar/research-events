@@ -331,3 +331,43 @@ func TestEventRepository_Review_RejectsAddingARetiredTopicTheEventDidNotHave(t *
 
 	assert.ErrorIs(t, err, repository.ErrRetiredTopic)
 }
+
+func TestEventRepository_Review_PersistsFullNameSummaryNote(t *testing.T) {
+	// Issue #4: the three optional text fields round-trip through review.
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	repo := repository.NewEventRepository(tx)
+	pending := newApprovedEvent(t, tx, "MODELS2026", "ana@example.com")
+	reviewer := newReviewer(t, tx, "admin@example.com")
+
+	updated := pending
+	updated.FullName = "Long official name"
+	updated.Summary = "About the event."
+	updated.Note = "Abstract due Jan 15"
+	updated.LastUpdatedByID = reviewer.ID
+	auditLog := model.AuditLog{EntityType: model.AuditEntityEvent, EntityID: pending.ID, Action: model.AuditActionApproved, ChangedByID: reviewer.ID}
+
+	got, err := repo.Review(context.Background(), updated, auditLog)
+
+	require.NoError(t, err)
+	assert.Equal(t, "Long official name", got.FullName)
+	assert.Equal(t, "About the event.", got.Summary)
+	assert.Equal(t, "Abstract due Jan 15", got.Note)
+}
+
+func TestEventRepository_Submit_WithoutFullNameSummaryNote_StoresEmptyStrings(t *testing.T) {
+	// Issue #4: existing/legacy events stay valid — the columns default to ''.
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	event, deadlines, submitter := newSubmission("MODELS2026", "ana@example.com")
+	repo := repository.NewEventRepository(tx)
+
+	got, err := repo.Submit(context.Background(), event, deadlines, submitter)
+
+	require.NoError(t, err)
+	assert.Empty(t, got.FullName)
+	assert.Empty(t, got.Summary)
+	assert.Empty(t, got.Note)
+}

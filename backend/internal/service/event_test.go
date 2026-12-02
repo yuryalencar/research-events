@@ -6,6 +6,7 @@ package service_test
 // no I/O, no global state. Tests here need no mocks and no database: just input → output.
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -393,4 +394,56 @@ func TestBuildSubmission_SameInputTwice_ReturnsIdenticalResult(t *testing.T) {
 	assert.Equal(t, event1, event2)
 	assert.Equal(t, deadlines1, deadlines2)
 	assert.Equal(t, submitter1, submitter2)
+}
+
+// --- Full name, Summary and Note (issue #4) ---
+
+func TestValidateSubmitEventInput_FullNameSummaryNote_Optional(t *testing.T) {
+	// Issue #4: existing Events stay valid — all three fields are optional.
+	require.NoError(t, service.ValidateSubmitEventInput(validSubmitInput()))
+}
+
+func TestValidateSubmitEventInput_TextFieldLimits(t *testing.T) {
+	// Issue #4: Summary max 280 characters, Note max 500, Full name max 300.
+	cases := []struct {
+		name    string
+		mutate  func(*service.SubmitEventInput)
+		wantErr string
+	}{
+		{"summary at limit", func(i *service.SubmitEventInput) { i.Summary = strings.Repeat("a", 280) }, ""},
+		{"summary over limit", func(i *service.SubmitEventInput) { i.Summary = strings.Repeat("a", 281) }, "summary"},
+		{"summary counts characters not bytes", func(i *service.SubmitEventInput) { i.Summary = strings.Repeat("é", 280) }, ""},
+		{"note at limit", func(i *service.SubmitEventInput) { i.Note = strings.Repeat("a", 500) }, ""},
+		{"note over limit", func(i *service.SubmitEventInput) { i.Note = strings.Repeat("a", 501) }, "note"},
+		{"full name at limit", func(i *service.SubmitEventInput) { i.FullName = strings.Repeat("a", 300) }, ""},
+		{"full name over limit", func(i *service.SubmitEventInput) { i.FullName = strings.Repeat("a", 301) }, "full_name"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			input := validSubmitInput()
+			tc.mutate(&input)
+
+			err := service.ValidateSubmitEventInput(input)
+
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
+		})
+	}
+}
+
+func TestBuildEventFromInput_CopiesFullNameSummaryNote(t *testing.T) {
+	input := validSubmitInput()
+	input.FullName = "International Conference on Software Engineering"
+	input.Summary = "Flagship SE venue."
+	input.Note = "Abstract due January 15, all AoE"
+
+	event := service.BuildEventFromInput(input)
+
+	assert.Equal(t, "International Conference on Software Engineering", event.FullName)
+	assert.Equal(t, "Flagship SE venue.", event.Summary)
+	assert.Equal(t, "Abstract due January 15, all AoE", event.Note)
 }

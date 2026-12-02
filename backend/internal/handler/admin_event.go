@@ -37,6 +37,9 @@ type reviewEventRequest struct {
 // field unchanged".
 type eventEditRequest struct {
 	Name       *string   `json:"name"`
+	FullName   *string   `json:"full_name"`
+	Summary    *string   `json:"summary"`
+	Note       *string   `json:"note"`
 	Slug       *string   `json:"slug"`
 	Country    *string   `json:"country"`
 	City       *string   `json:"city"`
@@ -182,6 +185,9 @@ func toEventEditInput(req *eventEditRequest) (*service.EventEditInput, error) {
 
 	edit := &service.EventEditInput{
 		Name:       req.Name,
+		FullName:   req.FullName,
+		Summary:    req.Summary,
+		Note:       req.Note,
 		Slug:       req.Slug,
 		Country:    req.Country,
 		City:       req.City,
