@@ -78,16 +78,20 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) RecordReport 
 	}
 	rec := res.Record
 	if !validHTTPURL(rec.WebsiteURL) {
-		return RecordReport{Name: rec.Name, Outcome: OutcomeHeld, Reason: "invalid website URL"}
+		return held(rec.Name, "invalid website URL")
 	}
 	if len(rec.Deadlines) == 0 {
-		return RecordReport{Name: rec.Name, Outcome: OutcomeHeld, Reason: "no deadline"}
+		return held(rec.Name, "no deadline")
 	}
 	loc, err := geo.Geocode(ctx, rec.Place)
 	if err != nil || loc.Precision < PrecisionCity {
-		return RecordReport{Name: rec.Name, Outcome: OutcomeHeld, Reason: "location not resolved at city level"}
+		return held(rec.Name, "location not resolved at city level")
 	}
 	return RecordReport{Name: rec.Name, Outcome: OutcomeCreated}
+}
+
+func held(name, reason string) RecordReport {
+	return RecordReport{Name: name, Outcome: OutcomeHeld, Reason: reason}
 }
 
 // --- Run records ---

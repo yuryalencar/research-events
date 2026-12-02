@@ -33,12 +33,16 @@ func cloneRepo(ctx context.Context, repo, branch string, timeout time.Duration) 
 	run := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(cctx, "git", args...)
 		// Prompts would hang a scheduled job; fail instead.
-		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:file")
 		out, err := cmd.CombinedOutput()
 		return strings.TrimSpace(string(out)), err
 	}
 	// `--` stops a hostile repo value being parsed as a git option.
-	if out, err := run("-c", "core.hooksPath=/dev/null", "clone", "--depth", "1", "--single-branch", "--branch", branch, "--no-tags", "--", repo, dir); err != nil {
+	args := []string{"-c", "core.hooksPath=/dev/null", "clone", "--depth", "1", "--single-branch", "--no-tags"}
+	if branch != "" { // empty branch = the remote's default branch
+		args = append(args, "--branch", branch)
+	}
+	if out, err := run(append(args, "--", repo, dir)...); err != nil {
 		cleanup()
 		return cloned{}, func() {}, fmt.Errorf("git clone: %w: %s", err, out)
 	}
@@ -72,7 +76,10 @@ func readDataFiles(root string, paths []string, maxBytes int64) (map[string][]by
 		}
 		// LimitReader guards against a file that grew after Lstat.
 		data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
-		f.Close()
+		closeErr := f.Close()
+		if err == nil {
+			err = closeErr
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", rel, err)
 		}

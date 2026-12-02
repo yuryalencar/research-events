@@ -55,7 +55,7 @@ func (r *Report) add(rec RecordReport) {
 // Text renders the report for a human.
 func (r Report) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Import run #%d (%s, %s) from %s @ %s\n", r.RunID, r.Source, r.Mode, r.Source, r.Commit)
+	fmt.Fprintf(&b, "Import run #%d (%s, %s) @ commit %s\n", r.RunID, r.Source, r.Mode, r.Commit)
 	fmt.Fprintf(&b, "discovered=%d created=%d held_for_review=%d skipped=%d failed=%d\n",
 		r.Discovered, r.Created, r.HeldForReview, r.Skipped, r.Failed)
 	for _, rec := range r.Records {

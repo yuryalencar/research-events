@@ -31,7 +31,7 @@ func main() {
 // A malformed record is reported but does not change the exit code.
 func run() int {
 	repo := flag.String("repo", defaultSeDeadlinesRepo, "Source Git repository (URL or local path)")
-	branch := flag.String("branch", "main", "Source branch")
+	branch := flag.String("branch", "", "Source branch (default: the remote's default branch)")
 	dryRun := flag.Bool("dry-run", true, "report what would change without writing Events (the only mode for now)")
 	asJSON := flag.Bool("json", false, "print the machine-readable report instead of text")
 	flag.Parse()
@@ -62,7 +62,10 @@ func run() int {
 	}, importer.Options{Mode: mode, Limits: importer.DefaultLimits()})
 
 	if *asJSON {
-		_ = json.NewEncoder(os.Stdout).Encode(report)
+		if encErr := json.NewEncoder(os.Stdout).Encode(report); encErr != nil {
+			fmt.Fprintln(os.Stderr, "cannot write report:", encErr)
+			return 1
+		}
 	} else {
 		fmt.Print(report.Text())
 	}
