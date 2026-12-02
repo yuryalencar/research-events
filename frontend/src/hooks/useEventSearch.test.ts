@@ -15,6 +15,9 @@ function makeEvent(overrides: Partial<EventListItem> = {}): EventListItem {
   return {
     id: 1,
     name: "ICSE 2026",
+    full_name: "",
+    summary: "",
+    note: "",
     slug: "ICSE2026",
     country: "Brazil",
     city: "São Paulo",

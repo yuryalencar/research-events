@@ -2,7 +2,7 @@ import { useState, useCallback, useRef } from "react"
 
 import { submitEvent } from "@/lib/api/events"
 import { ApiError } from "@/lib/api/client"
-import { MAX_TOPICS } from "@/lib/constants"
+import { MAX_TOPICS, MAX_FULL_NAME_LENGTH, MAX_SUMMARY_LENGTH, MAX_NOTE_LENGTH } from "@/lib/constants"
 import type { DeadlineType, EventTier, SubmitEventResult } from "@/types/api"
 
 // --- Types ---
@@ -20,7 +20,10 @@ interface DeadlineFormRow {
 interface WizardFormData {
   submitterName: string
   submitterEmail: string
-  fullName: string
+  name: string // the Event's (short) name, sent as `name`
+  fullName: string // optional Full name, sent as `full_name`
+  summary: string // optional, max MAX_SUMMARY_LENGTH characters
+  note: string // optional, max MAX_NOTE_LENGTH characters
   slug: string
   topics: string[] // Topic slugs, 1 to MAX_TOPICS
   tier: EventTier | ""
@@ -57,7 +60,10 @@ interface UseSubmitWizardReturn {
 const initialFormData: WizardFormData = {
   submitterName: "",
   submitterEmail: "",
+  name: "",
   fullName: "",
+  summary: "",
+  note: "",
   slug: "",
   topics: [],
   tier: "",
@@ -85,8 +91,17 @@ function computeErrors(data: WizardFormData): WizardErrors {
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.submitterEmail)) {
     errors.submitterEmail = "Enter a valid email address"
   }
-  if (!data.fullName.trim()) {
-    errors.fullName = "Full event name is required"
+  if (!data.name.trim()) {
+    errors.name = "Full event name is required"
+  }
+  if ([...data.fullName].length > MAX_FULL_NAME_LENGTH) {
+    errors.fullName = `Full name must be at most ${MAX_FULL_NAME_LENGTH} characters`
+  }
+  if ([...data.summary].length > MAX_SUMMARY_LENGTH) {
+    errors.summary = `Summary must be at most ${MAX_SUMMARY_LENGTH} characters`
+  }
+  if ([...data.note].length > MAX_NOTE_LENGTH) {
+    errors.note = `Note must be at most ${MAX_NOTE_LENGTH} characters`
   }
   if (!data.slug.trim()) {
     errors.slug = "Slug is required"
@@ -213,7 +228,11 @@ function useSubmitWizard(): UseSubmitWizardReturn {
 
       // Omit tier from payload when empty — backend defaults it to "unranked".
       const payload = {
-        name: formData.fullName,
+        name: formData.name,
+        // Optional text fields are omitted when blank — the backend stores "".
+        ...(formData.fullName.trim() ? { full_name: formData.fullName.trim() } : {}),
+        ...(formData.summary.trim() ? { summary: formData.summary.trim() } : {}),
+        ...(formData.note.trim() ? { note: formData.note.trim() } : {}),
         slug: formData.slug,
         country: formData.country,
         city: formData.city,

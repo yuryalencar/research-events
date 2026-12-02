@@ -16,6 +16,9 @@ const meta: ApiMeta = { page: 1, total: 30 }
 const makeEvent = (overrides: Partial<EventListItem> = {}): EventListItem => ({
   id: 1,
   name: "MODELS 2026",
+  full_name: "",
+  summary: "",
+  note: "",
   slug: "models-2026",
   country: "Brazil",
   city: "Sao Paulo",

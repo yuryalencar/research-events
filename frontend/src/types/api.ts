@@ -69,6 +69,9 @@ interface ListEventsParams {
 interface EventListItem {
   id: number
   name: string
+  full_name: string // "" when not provided
+  summary: string // "" when not provided; max 280 characters
+  note: string // "" when not provided; max 500 characters, plain text
   slug: string
   country: string
   city: string
@@ -106,6 +109,9 @@ interface DeadlineInput {
 
 interface SubmitEventInput {
   name: string
+  full_name?: string
+  summary?: string
+  note?: string
   slug: string
   country: string
   city: string
@@ -123,6 +129,9 @@ interface SubmitEventInput {
 interface SubmitEventResult {
   id: number
   name: string
+  full_name: string
+  summary: string
+  note: string
   slug: string
   country: string
   city: string
@@ -190,6 +199,9 @@ type RefreshTokenResult = AuthResult
 
 interface ReviewEventEditInput {
   name?: string
+  full_name?: string
+  summary?: string
+  note?: string
   slug?: string
   country?: string
   city?: string

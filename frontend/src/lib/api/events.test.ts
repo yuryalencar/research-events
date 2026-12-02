@@ -61,6 +61,9 @@ describe("submitEvent", () => {
     const result: SubmitEventResult = {
       id: 1,
       name: "Conf",
+      full_name: "",
+      summary: "",
+      note: "",
       slug: "conf",
       country: "Brazil",
       city: "Rio",

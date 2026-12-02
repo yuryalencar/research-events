@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react"
 
 import { reviewEvent } from "@/lib/api/admin"
-import { MAX_TOPICS } from "@/lib/constants"
+import { MAX_TOPICS, MAX_FULL_NAME_LENGTH, MAX_SUMMARY_LENGTH, MAX_NOTE_LENGTH } from "@/lib/constants"
 import type {
   EventListItem,
   EventStatus,
@@ -16,6 +16,9 @@ type ReviewStep = 1 | 2 | 3
 
 interface ReviewFormData {
   name: string
+  fullName: string // optional; "" clears it
+  summary: string // optional; "" clears it
+  note: string // optional; "" clears it
   country: string
   city: string
   startDate: string
@@ -80,6 +83,10 @@ function buildEventPatch(
   const patch: ReviewEventEditInput = {}
 
   if (formData.name !== original.name) patch.name = formData.name
+  // Unlike tier, "" is a real value here: it clears the field, so it is sent.
+  if (formData.fullName !== original.full_name) patch.full_name = formData.fullName
+  if (formData.summary !== original.summary) patch.summary = formData.summary
+  if (formData.note !== original.note) patch.note = formData.note
   if (formData.country !== original.country) patch.country = formData.country
   if (formData.city !== original.city) patch.city = formData.city
   if (formData.latitude !== original.latitude) patch.latitude = formData.latitude
@@ -108,6 +115,9 @@ function buildEventPatch(
 function validateFields(formData: ReviewFormData): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!formData.name.trim()) errors.name = "required"
+  if ([...formData.fullName].length > MAX_FULL_NAME_LENGTH) errors.fullName = `Must be at most ${MAX_FULL_NAME_LENGTH} characters`
+  if ([...formData.summary].length > MAX_SUMMARY_LENGTH) errors.summary = `Must be at most ${MAX_SUMMARY_LENGTH} characters`
+  if ([...formData.note].length > MAX_NOTE_LENGTH) errors.note = `Must be at most ${MAX_NOTE_LENGTH} characters`
   if (!formData.country.trim()) errors.country = "required"
   if (!formData.city.trim()) errors.city = "required"
   if (!formData.startDate.trim()) errors.startDate = "required"
@@ -123,6 +133,9 @@ function validateFields(formData: ReviewFormData): Record<string, string> {
 function initFormData(event: EventListItem): ReviewFormData {
   return {
     name: event.name,
+    fullName: event.full_name,
+    summary: event.summary,
+    note: event.note,
     country: event.country,
     city: event.city,
     startDate: event.start_date,

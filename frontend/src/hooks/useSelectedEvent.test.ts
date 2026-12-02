@@ -18,6 +18,9 @@ function makeEvent(id: number): EventListItem {
   return {
     id,
     name: `Event ${id}`,
+    full_name: "",
+    summary: "",
+    note: "",
     slug: `event-${id}`,
     country: "Brazil",
     city: "Sao Paulo",

@@ -21,6 +21,9 @@ const EXPECTED_HOME_KEYS = [
 
 const EXPECTED_EVENT_DETAIL_KEYS = [
   "detailsDescription",
+  "fullName",
+  "summary",
+  "note",
   "tier",
   "dates",
   "location",

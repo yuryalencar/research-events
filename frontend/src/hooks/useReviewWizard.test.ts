@@ -14,6 +14,9 @@ vi.mock("@/lib/api/admin", () => ({
 const makeEvent = (overrides: Partial<EventListItem> = {}): EventListItem => ({
   id: 7,
   name: "ICSE 2026",
+  full_name: "",
+  summary: "",
+  note: "",
   slug: "icse-2026",
   country: "Canada",
   city: "Toronto",
@@ -40,11 +43,36 @@ const makeUser = () =>
 // --- buildEventPatch ---
 
 describe("buildEventPatch", () => {
+  // Issue #4: Full name, Summary and Note are editable during review.
+  it("includes full_name, summary and note only when they changed", () => {
+    const event = makeEvent({ full_name: "Old", summary: "Old summary", note: "Old note" })
+    const result = buildEventPatch(event, {
+      name: event.name,
+      fullName: "New",
+      summary: "Old summary",
+      note: "",
+      country: event.country,
+      city: event.city,
+      startDate: event.start_date,
+      endDate: event.end_date,
+      websiteUrl: event.website_url,
+      topics: event.topics.map((t) => t.slug),
+      tier: event.tier ?? "",
+      latitude: event.latitude,
+      longitude: event.longitude,
+    })
+    // Clearing the note ("") is a real change and must be sent.
+    expect(result).toEqual({ full_name: "New", note: "" })
+  })
+
   // Spec: "Partial edits: only changed fields sent in PATCH event body; unchanged fields omitted"
   it("returns undefined when no fields differ from the original event", () => {
     const event = makeEvent()
     const result = buildEventPatch(event, {
       name: event.name,
+      fullName: "",
+      summary: "",
+      note: "",
       country: event.country,
       city: event.city,
       startDate: event.start_date,
@@ -63,6 +91,9 @@ describe("buildEventPatch", () => {
     const event = makeEvent()
     const result = buildEventPatch(event, {
       name: "ICSE 2026 Updated",
+      fullName: "",
+      summary: "",
+      note: "",
       country: event.country,
       city: event.city,
       startDate: event.start_date,
@@ -81,6 +112,9 @@ describe("buildEventPatch", () => {
     const event = makeEvent()
     const result = buildEventPatch(event, {
       name: event.name,
+      fullName: "",
+      summary: "",
+      note: "",
       country: event.country,
       city: event.city,
       startDate: event.start_date,
@@ -99,6 +133,9 @@ describe("buildEventPatch", () => {
     const event = makeEvent()
     const result = buildEventPatch(event, {
       name: event.name,
+      fullName: "",
+      summary: "",
+      note: "",
       country: event.country,
       city: event.city,
       startDate: "2026-06-01",
@@ -121,6 +158,9 @@ describe("buildEventPatch", () => {
     const event = makeEvent({ tier: undefined })
     const result = buildEventPatch(event, {
       name: event.name,
+      fullName: "",
+      summary: "",
+      note: "",
       country: event.country,
       city: event.city,
       startDate: event.start_date,
@@ -387,6 +427,9 @@ describe("useReviewWizard", () => {
 describe("buildEventPatch — topics", () => {
   const sameAsEvent = (event: EventListItem) => ({
     name: event.name,
+    fullName: "",
+    summary: "",
+    note: "",
     country: event.country,
     city: event.city,
     startDate: event.start_date,

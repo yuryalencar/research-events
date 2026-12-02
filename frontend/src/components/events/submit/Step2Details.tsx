@@ -5,7 +5,7 @@ import dynamic from "next/dynamic"
 import { useTranslations } from "next-intl"
 
 import { COUNTRIES } from "@/lib/countries"
-import { TIERS } from "@/lib/constants"
+import { TIERS, MAX_SUMMARY_LENGTH, MAX_NOTE_LENGTH } from "@/lib/constants"
 import { TopicPicker } from "@/components/events/TopicPicker"
 import type { WizardFormData, WizardErrors } from "@/hooks/useSubmitWizard"
 
@@ -60,7 +60,7 @@ function Step2Details({ formData, errors, onBack, onContinue, onChange }: Step2D
   const t = useTranslations("submit.step2")
   const tSubmit = useTranslations("submit")
 
-  const field = (name: keyof WizardFormData) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>): void => {
+  const field = (name: keyof WizardFormData) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>): void => {
     onChange(name, e.target.value)
   }
 
@@ -100,12 +100,39 @@ function Step2Details({ formData, errors, onBack, onContinue, onChange }: Step2D
       <section className="flex flex-col gap-4">
         <h3 className="text-base font-medium text-foreground">{t("eventSection")}</h3>
 
-        <Field label={t("fullName")} error={errors.fullName} hint={t("fullNameHint")} required>
+        <Field label={t("name")} error={errors.name} hint={t("nameHint")} required>
+          <input
+            type="text"
+            value={formData.name}
+            onChange={field("name")}
+            className={errors.name ? errorInputClass : inputClass}
+          />
+        </Field>
+
+        <Field label={t("fullName")} error={errors.fullName} hint={t("fullNameHint")}>
           <input
             type="text"
             value={formData.fullName}
             onChange={field("fullName")}
             className={errors.fullName ? errorInputClass : inputClass}
+          />
+        </Field>
+
+        <Field label={t("summary")} error={errors.summary} hint={t("summaryHint", { max: MAX_SUMMARY_LENGTH })}>
+          <textarea
+            value={formData.summary}
+            onChange={field("summary")}
+            rows={3}
+            className={errors.summary ? errorInputClass : inputClass}
+          />
+        </Field>
+
+        <Field label={t("note")} error={errors.note} hint={t("noteHint", { max: MAX_NOTE_LENGTH })}>
+          <textarea
+            value={formData.note}
+            onChange={field("note")}
+            rows={3}
+            className={errors.note ? errorInputClass : inputClass}
           />
         </Field>
 

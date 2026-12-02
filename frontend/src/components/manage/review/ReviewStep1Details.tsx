@@ -5,7 +5,7 @@ import dynamic from "next/dynamic"
 import { useTranslations } from "next-intl"
 
 import { COUNTRIES } from "@/lib/countries"
-import { TIERS } from "@/lib/constants"
+import { TIERS, MAX_SUMMARY_LENGTH, MAX_NOTE_LENGTH } from "@/lib/constants"
 import { TopicPicker } from "@/components/events/TopicPicker"
 import type { ReviewFormData } from "@/hooks/useReviewWizard"
 import type { EventStatus } from "@/types/api"
@@ -88,7 +88,7 @@ function ReviewStep1Details({
 
   const field =
     (name: keyof ReviewFormData) =>
-    (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>): void => {
+    (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>): void => {
       onChange(name, e.target.value)
     }
 
@@ -108,6 +108,33 @@ function ReviewStep1Details({
             value={formData.name}
             onChange={field("name")}
             className={errors.name ? errorInputClass : inputClass}
+          />
+        </Field>
+
+        <Field label={t("fields.fullNameLabel")} error={errors.fullName}>
+          <input
+            type="text"
+            value={formData.fullName}
+            onChange={field("fullName")}
+            className={errors.fullName ? errorInputClass : inputClass}
+          />
+        </Field>
+
+        <Field label={t("fields.summaryLabel")} error={errors.summary} hint={t("fields.summaryHint", { max: MAX_SUMMARY_LENGTH })}>
+          <textarea
+            value={formData.summary}
+            onChange={field("summary")}
+            rows={3}
+            className={errors.summary ? errorInputClass : inputClass}
+          />
+        </Field>
+
+        <Field label={t("fields.noteLabel")} error={errors.note} hint={t("fields.noteHint", { max: MAX_NOTE_LENGTH })}>
+          <textarea
+            value={formData.note}
+            onChange={field("note")}
+            rows={3}
+            className={errors.note ? errorInputClass : inputClass}
           />
         </Field>
 

@@ -16,7 +16,7 @@ vi.mock("@/lib/api/events", () => ({
 const validStep2Data = {
   submitterName: "Alice",
   submitterEmail: "alice@example.com",
-  fullName: "International Conference on Software Engineering 2026",
+  name: "International Conference on Software Engineering 2026",
   slug: "ICSE2026",
   topics: ["computer-science", "software-engineering"] as string[],
   tier: "" as const,
@@ -32,6 +32,9 @@ const validStep2Data = {
 const mockSubmitResult: SubmitEventResult = {
   id: 1,
   name: "International Conference on Software Engineering 2026",
+  full_name: "",
+  summary: "",
+  note: "",
   slug: "ICSE2026",
   country: "Brazil",
   city: "São Paulo",
@@ -176,7 +179,7 @@ describe("useSubmitWizard", () => {
     })
 
     expect(submitEvent).toHaveBeenCalledWith({
-      name: validStep2Data.fullName,
+      name: validStep2Data.name,
       slug: validStep2Data.slug,
       country: validStep2Data.country,
       city: validStep2Data.city,
@@ -192,6 +195,74 @@ describe("useSubmitWizard", () => {
       },
       deadlines: [],
     })
+  })
+
+  // --- Full name, Summary and Note (issue #4) ---
+
+  it("submit includes full_name, summary and note when provided", async () => {
+    vi.mocked(submitEvent).mockResolvedValue(mockSubmitResult)
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => {
+      fillStep2(result.current)
+      result.current.updateField("fullName", "Intl Conf on SE")
+      result.current.updateField("summary", "About it.")
+      result.current.updateField("note", "Abstract due Jan 15")
+    })
+    await act(async () => {
+      await result.current.submit(true)
+    })
+
+    expect(submitEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ full_name: "Intl Conf on SE", summary: "About it.", note: "Abstract due Jan 15" }),
+    )
+  })
+
+  it("submit omits full_name, summary and note when left blank", async () => {
+    vi.mocked(submitEvent).mockResolvedValue(mockSubmitResult)
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => fillStep2(result.current))
+    await act(async () => {
+      await result.current.submit(true)
+    })
+
+    const payload = vi.mocked(submitEvent).mock.calls[0][0]
+    expect(payload).not.toHaveProperty("full_name")
+    expect(payload).not.toHaveProperty("summary")
+    expect(payload).not.toHaveProperty("note")
+  })
+
+  it("validateStep2 rejects a summary over 280 characters and a note over 500", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => {
+      fillStep2(result.current)
+      result.current.updateField("summary", "a".repeat(281))
+      result.current.updateField("note", "a".repeat(501))
+    })
+    act(() => {
+      result.current.validateStep2()
+    })
+
+    expect(result.current.errors.summary).toBeDefined()
+    expect(result.current.errors.note).toBeDefined()
+  })
+
+  it("validateStep2 accepts a summary of exactly 280 characters and a note of exactly 500", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => {
+      fillStep2(result.current)
+      result.current.updateField("summary", "a".repeat(280))
+      result.current.updateField("note", "a".repeat(500))
+    })
+
+    let valid = false
+    act(() => {
+      valid = result.current.validateStep2()
+    })
+    expect(valid).toBe(true)
   })
 
   it("submit sets submittedEvent on 201 success", async () => {

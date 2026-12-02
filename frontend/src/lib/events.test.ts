@@ -16,6 +16,9 @@ import type { EventListItem } from "@/types/api"
 const baseEvent: EventListItem = {
   id: 1,
   name: "ICSE 2026",
+  full_name: "",
+  summary: "",
+  note: "",
   slug: "icse-2026",
   country: "Brazil",
   city: "Sao Paulo",

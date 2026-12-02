@@ -17,4 +17,11 @@ const MAX_TOPICS = 5
 // MAX_TOPIC_NAME_LENGTH mirrors maxTopicNameLength in backend/internal/service/topic.go.
 const MAX_TOPIC_NAME_LENGTH = 255
 
-export { APP_VERSION, GITHUB_REPO_URL, GITHUB_PROFILE_URL, ADMIN_EMAIL, MIN_FILTER_YEAR, TIERS, MAX_TOPICS, MAX_TOPIC_NAME_LENGTH }
+
+// Length limits for the optional Event text fields — mirror the backend
+// (internal/service/event.go), which counts characters, not bytes.
+const MAX_FULL_NAME_LENGTH = 300
+const MAX_SUMMARY_LENGTH = 280
+const MAX_NOTE_LENGTH = 500
+
+export { APP_VERSION, GITHUB_REPO_URL, GITHUB_PROFILE_URL, ADMIN_EMAIL, MIN_FILTER_YEAR, TIERS, MAX_TOPICS, MAX_TOPIC_NAME_LENGTH, MAX_FULL_NAME_LENGTH, MAX_SUMMARY_LENGTH, MAX_NOTE_LENGTH }

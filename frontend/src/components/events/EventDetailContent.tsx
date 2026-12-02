@@ -30,6 +30,24 @@ function EventDetailContent({ event, onManageDeadlines }: EventDetailContentProp
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
       <dl className="flex flex-col gap-3 text-sm">
+        {event.full_name !== "" && (
+          <div>
+            <dt className="text-muted-foreground">{t("fullName")}</dt>
+            <dd>{event.full_name}</dd>
+          </div>
+        )}
+        {event.summary !== "" && (
+          <div>
+            <dt className="text-muted-foreground">{t("summary")}</dt>
+            <dd className="whitespace-pre-line">{event.summary}</dd>
+          </div>
+        )}
+        {event.note !== "" && (
+          <div>
+            <dt className="text-muted-foreground">{t("note")}</dt>
+            <dd className="whitespace-pre-line">{event.note}</dd>
+          </div>
+        )}
         {tierLabel !== null && (
           <div>
             <dt className="text-muted-foreground">{t("tier")}</dt>
