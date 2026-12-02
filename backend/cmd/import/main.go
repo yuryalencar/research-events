@@ -1,5 +1,6 @@
 // Command import runs the event importer by hand: a thin wrapper around
 // importer.Run. Only dry run exists so far, so it never writes Events.
+// Geocoding reads the cache only unless -geocode is given.
 //
 // It reads DATABASE_URL from the environment only and deliberately does NOT
 // load backend/.env, which points at production.
@@ -33,6 +34,7 @@ func run() int {
 	repo := flag.String("repo", defaultSeDeadlinesRepo, "Source Git repository (URL or local path)")
 	branch := flag.String("branch", "", "Source branch (default: the remote's default branch)")
 	dryRun := flag.Bool("dry-run", true, "report what would change without writing Events (the only mode for now)")
+	geocode := flag.Bool("geocode", false, "call the geocoding provider (Nominatim) on cache misses; without it only cached places resolve")
 	asJSON := flag.Bool("json", false, "print the machine-readable report instead of text")
 	flag.Parse()
 
@@ -55,10 +57,26 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// A nil Geocoder means "cache only"; it is a nil *interface*, so build it explicitly.
+	var geocoder importer.Geocoder
+	if *geocode {
+		// Nominatim's usage policy asks clients to identify themselves; set
+		// NOMINATIM_USER_AGENT to include a contact (kept out of the repo on purpose).
+		ua := os.Getenv("NOMINATIM_USER_AGENT")
+		if ua == "" {
+			ua = "research-events-importer/1.0"
+		}
+		nominatim, err := importer.NewNominatim(importer.NominatimConfig{UserAgent: ua, MaxRetries: 3})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "cannot create geocoder:", err)
+			return 2
+		}
+		geocoder = nominatim
+	}
+
 	report, err := importer.Run(ctx, db, importer.Deps{
-		Source: importer.NewSEDeadlines(*repo, *branch),
-		// Nominatim arrives in its own ticket; until then every location is held for review.
-		Geocoder: importer.UnavailableGeocoder{},
+		Source:   importer.NewSEDeadlines(*repo, *branch),
+		Geocoder: geocoder,
 	}, importer.Options{Mode: mode, Limits: importer.DefaultLimits()})
 
 	if *asJSON {

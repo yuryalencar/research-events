@@ -42,6 +42,7 @@ type Record struct {
 	Year       int
 	WebsiteURL string
 	Place      string
+	Date       string
 	Note       string
 	Deadlines  []string
 }
@@ -66,39 +67,58 @@ type Source interface {
 	Parse(files map[string][]byte) ([]RecordResult, error)
 }
 
-// Precision grades how exact a geocoding result is.
+// Precision grades how exact a geocoding result is. Order matters:
+// a result is confident when it is at least PrecisionCity.
 type Precision int
 
 const (
 	PrecisionUnknown Precision = iota
 	PrecisionCountry
+	PrecisionRegion
 	PrecisionCity
 	PrecisionAddress
 )
+
+var precisionNames = map[Precision]string{
+	PrecisionUnknown: "unknown", PrecisionCountry: "country", PrecisionRegion: "region",
+	PrecisionCity: "city", PrecisionAddress: "address",
+}
+
+func (p Precision) String() string { return precisionNames[p] }
+
+func parsePrecision(s string) Precision {
+	for p, name := range precisionNames {
+		if name == s {
+			return p
+		}
+	}
+	return PrecisionUnknown
+}
 
 // Location is a geocoding result.
 type Location struct {
 	Latitude, Longitude float64
 	Precision           Precision
+	Provider            string
 }
 
-// ErrPlaceNotFound means the geocoder has no answer for the place.
-var ErrPlaceNotFound = errors.New("place not found")
+var (
+	// ErrPlaceNotFound means the geocoder has no answer for the place.
+	ErrPlaceNotFound = errors.New("place not found")
+	// ErrAmbiguousPlace means the geocoder found several different candidates.
+	ErrAmbiguousPlace = errors.New("place is ambiguous")
+	// ErrGeocodingDisabled means the place is not cached and no provider was supplied.
+	ErrGeocodingDisabled = errors.New("geocoding is not enabled")
+)
 
-// Geocoder is provider-neutral so Nominatim can be replaced later.
+// Geocoder is provider-neutral so Nominatim can be replaced later. It receives
+// an already-normalised Place, never a raw string.
 type Geocoder interface {
-	Geocode(ctx context.Context, place string) (Location, error)
+	Geocode(ctx context.Context, place Place) (Location, error)
 }
 
-// UnavailableGeocoder answers nothing; records stay held for review.
-// It stands in until the real geocoder lands.
-type UnavailableGeocoder struct{}
-
-func (UnavailableGeocoder) Geocode(context.Context, string) (Location, error) {
-	return Location{}, ErrPlaceNotFound
-}
-
-// Deps are the collaborators injected into Run.
+// Deps are the collaborators injected into Run. A nil Geocoder means
+// "cache only": known places resolve, unknown ones wait for review.
 type Deps struct {
 	Source   Source
 	Geocoder Geocoder

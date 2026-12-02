@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -29,7 +30,7 @@ func Run(ctx context.Context, db *gorm.DB, deps Deps, opts Options) (Report, err
 	}
 	report.RunID = runID
 
-	runErr := execute(ctx, deps, opts, &report)
+	runErr := execute(ctx, db, deps, opts, &report)
 
 	report.FinishedAt = time.Now().UTC()
 	if finishErr := finishRun(ctx, db, report, runErr); finishErr != nil {
@@ -39,7 +40,7 @@ func Run(ctx context.Context, db *gorm.DB, deps Deps, opts Options) (Report, err
 }
 
 // execute clones, reads, parses and classifies. It never writes Events.
-func execute(ctx context.Context, deps Deps, opts Options, report *Report) error {
+func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *Report) error {
 	clone, cleanup, err := cloneRepo(ctx, deps.Source.RepoURL(), deps.Source.Branch(), opts.Limits.CloneTimeout)
 	defer cleanup() // runs on success and on error
 	if err != nil {
@@ -60,15 +61,17 @@ func execute(ctx context.Context, deps Deps, opts Options, report *Report) error
 	}
 
 	report.Discovered = len(results)
+	geo := cachedGeocoder{db: db, provider: deps.Geocoder, stats: &report.Geocoder}
 	for _, res := range results {
-		report.add(classify(ctx, deps.Geocoder, res))
+		report.add(classify(ctx, geo, res))
 	}
 	return nil
 }
 
 // classify decides what would happen to one row. A row is clean only when its
-// website is a valid URL, it has a deadline and its location resolves to city
-// level or better (ADR 0001). Date parsing joins these checks in a later ticket.
+// website is a valid URL, it has a deadline, its dates parse without guessing
+// and match the source year, and its location resolves to city level or better
+// (ADR 0001). Every failed check adds a reason; nothing is ever guessed.
 func classify(ctx context.Context, geo Geocoder, res RecordResult) RecordReport {
 	switch {
 	case res.Err != nil:
@@ -77,21 +80,61 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) RecordReport 
 		return RecordReport{Name: res.Name, Outcome: OutcomeSkipped, Reason: res.Skipped}
 	}
 	rec := res.Record
+	out := RecordReport{Name: rec.Name}
+	var reasons []string
+
 	if !validHTTPURL(rec.WebsiteURL) {
-		return held(rec.Name, "invalid website URL")
+		reasons = append(reasons, "invalid website URL")
 	}
 	if len(rec.Deadlines) == 0 {
-		return held(rec.Name, "no deadline")
+		reasons = append(reasons, "no deadline")
 	}
-	loc, err := geo.Geocode(ctx, rec.Place)
-	if err != nil || loc.Precision < PrecisionCity {
-		return held(rec.Name, "location not resolved at city level")
+
+	date := ParseEventDate(rec.Date, rec.Year)
+	if !date.Start.IsZero() {
+		out.StartDate, out.EndDate = date.Start.Format("2006-01-02"), date.End.Format("2006-01-02")
 	}
-	return RecordReport{Name: rec.Name, Outcome: OutcomeCreated}
+	out.DateSuffix = date.Suffix
+	if date.Reason != "" {
+		reasons = append(reasons, date.Reason)
+	}
+
+	place := NormalizePlace(rec.Place)
+	if place.Reason != "" {
+		reasons = append(reasons, place.Reason)
+	} else {
+		out.City, out.Region, out.Country = place.City, place.Region, place.Country
+		loc, err := geo.Geocode(ctx, place)
+		if reason := locationReason(loc, err); reason != "" {
+			reasons = append(reasons, reason)
+		} else {
+			out.Latitude, out.Longitude = loc.Latitude, loc.Longitude
+		}
+	}
+
+	if len(reasons) > 0 {
+		out.Outcome, out.Reason = OutcomeHeld, strings.Join(reasons, "; ")
+		return out
+	}
+	out.Outcome = OutcomeCreated
+	return out
 }
 
-func held(name, reason string) RecordReport {
-	return RecordReport{Name: name, Outcome: OutcomeHeld, Reason: reason}
+// locationReason turns a geocoding outcome into a review reason ("" means confident).
+func locationReason(loc Location, err error) string {
+	switch {
+	case errors.Is(err, ErrPlaceNotFound):
+		return "location not found by the geocoder"
+	case errors.Is(err, ErrAmbiguousPlace):
+		return "location is ambiguous (several candidates)"
+	case errors.Is(err, ErrGeocodingDisabled):
+		return "location not in the cache and geocoding is not enabled"
+	case err != nil:
+		return fmt.Sprintf("location lookup failed (geocoder error: %v)", err)
+	case loc.Precision < PrecisionCity:
+		return fmt.Sprintf("location resolved only to %s level, city level needed", loc.Precision)
+	}
+	return ""
 }
 
 // --- Run records ---

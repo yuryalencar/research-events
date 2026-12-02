@@ -130,19 +130,30 @@ func commitAll(t *testing.T, dir string) string {
 	return git(t, dir, "rev-parse", "HEAD")
 }
 
-// fakeGeocoder resolves a fixed set of places at city precision.
-type fakeGeocoder struct{ known map[string]importer.Location }
+// fakeGeocoder resolves a fixed set of places (keyed by normalised query),
+// fails for others, and counts the calls it receives.
+type fakeGeocoder struct {
+	known map[string]importer.Location
+	errs  map[string]error
+	calls *int
+}
 
-func (f fakeGeocoder) Geocode(_ context.Context, place string) (importer.Location, error) {
-	if loc, ok := f.known[place]; ok {
+func (f fakeGeocoder) Geocode(_ context.Context, place importer.Place) (importer.Location, error) {
+	if f.calls != nil {
+		*f.calls++
+	}
+	if err, ok := f.errs[place.Query()]; ok {
+		return importer.Location{}, err
+	}
+	if loc, ok := f.known[place.Query()]; ok {
 		return loc, nil
 	}
 	return importer.Location{}, importer.ErrPlaceNotFound
 }
 
-var rio = fakeGeocoder{known: map[string]importer.Location{
-	"Rio de Janeiro, Brazil": {Latitude: -22.9, Longitude: -43.2, Precision: importer.PrecisionCity},
-}}
+var rioLocation = importer.Location{Latitude: -22.9, Longitude: -43.2, Precision: importer.PrecisionCity, Provider: "fake"}
+
+var rio = fakeGeocoder{known: map[string]importer.Location{"Rio de Janeiro, Brazil": rioLocation}}
 
 func runDry(t *testing.T, tx *gorm.DB, repo string, geo importer.Geocoder, limits importer.Limits) (importer.Report, error) {
 	t.Helper()
@@ -302,4 +313,166 @@ func TestRun_ApplyModeIsNotYetSupported(t *testing.T) {
 	}, importer.Options{Mode: importer.ModeApply, Limits: importer.DefaultLimits()})
 
 	require.Error(t, err)
+}
+
+// --- Dates, places and geocoding (#6) ---
+
+// conference builds one upstream row for the date/place tests.
+func conference(name, date, place string) string {
+	return fmt.Sprintf(`
+- name: %s
+  description: %s full name
+  year: 2026
+  link: https://example.org/%s
+  date: %s
+  place: %s
+  tags: [CO]
+  deadline: ["2025-07-18 23:59"]
+`, name, name, strings.ToLower(name), date, place)
+}
+
+func TestRun_ReportsParsedDatesAndNormalisedPlaceWithCoordinates(t *testing.T) {
+	// Acceptance: the dry-run report shows start/end dates, normalised place and coordinates.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, conference("ICSE", "April 12-18, 2026 (co-located with FSE 2026)", "Rio de Janeiro, Brazil"))
+
+	report, err := runDry(t, tx, repo, rio, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	require.Len(t, report.Records, 1)
+	rec := report.Records[0]
+	assert.Equal(t, importer.OutcomeCreated, rec.Outcome)
+	assert.Equal(t, "2026-04-12", rec.StartDate)
+	assert.Equal(t, "2026-04-18", rec.EndDate)
+	assert.Equal(t, "co-located with FSE 2026", rec.DateSuffix)
+	assert.Equal(t, "Rio de Janeiro", rec.City)
+	assert.Equal(t, "Brazil", rec.Country)
+	assert.InDelta(t, -22.9, rec.Latitude, 0.001)
+	assert.InDelta(t, -43.2, rec.Longitude, 0.001)
+	assert.Contains(t, report.Text(), "2026-04-12")
+}
+
+func TestRun_HoldsRecordsWithUnusableDatesWithAnExplicitReason(t *testing.T) {
+	// Acceptance: TBD, missing, unrecognised dates and year mismatches produce a review reason.
+	tests := []struct{ name, date, reason string }{
+		{"TBD", "TBD", "TBD"},
+		{"missing", "''", "missing"},
+		{"unrecognised", "soon-ish", "unrecognised"},
+		{"year mismatch", "April 12-18, 2027", "year mismatch"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tx := beginTx(t)
+			repo := newFixtureRepo(t, conference("ICSE", tc.date, "Rio de Janeiro, Brazil"))
+
+			report, err := runDry(t, tx, repo, rio, importer.DefaultLimits())
+
+			require.NoError(t, err)
+			assert.Equal(t, 1, report.HeldForReview)
+			assert.Equal(t, 0, report.Created)
+			assert.Contains(t, report.Records[0].Reason, tc.reason)
+		})
+	}
+}
+
+func TestRun_HoldsAmbiguousOrIncompletePlacesWithoutCallingTheGeocoder(t *testing.T) {
+	// Acceptance: ambiguous or incomplete places are flagged.
+	tx := beginTx(t)
+	calls := 0
+	geo := fakeGeocoder{known: rio.known, calls: &calls}
+	repo := newFixtureRepo(t, conference("A", "April 12-18, 2026", "Rio de Janeiro")+conference("B", "April 12-18, 2026", "Online"))
+
+	report, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, report.HeldForReview)
+	assert.Contains(t, report.Records[0].Reason, "country")
+	assert.Contains(t, report.Records[1].Reason, "online")
+	assert.Equal(t, 0, calls)
+}
+
+func TestRun_SecondRunServesThePlaceFromTheCacheWithoutCallingTheProvider(t *testing.T) {
+	// Acceptance: a cache hit avoids a provider call.
+	tx := beginTx(t)
+	calls := 0
+	geo := fakeGeocoder{known: rio.known, calls: &calls}
+	repo := newFixtureRepo(t, conference("ICSE", "April 12-18, 2026", "Rio de Janeiro, Brazil"))
+
+	first, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+	require.NoError(t, err)
+	second, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, calls)
+	assert.Equal(t, importer.GeocodeStats{ProviderCalls: 1}, first.Geocoder)
+	assert.Equal(t, importer.GeocodeStats{CacheHits: 1}, second.Geocoder)
+	assert.Equal(t, 1, second.Created)
+	assert.InDelta(t, -22.9, second.Records[0].Latitude, 0.001)
+}
+
+func TestRun_CacheKeyIgnoresCaseAndSpacing(t *testing.T) {
+	tx := beginTx(t)
+	calls := 0
+	geo := fakeGeocoder{known: rio.known, calls: &calls}
+	repo := newFixtureRepo(t, conference("A", "April 12-18, 2026", "Rio de Janeiro, Brazil")+conference("B", "April 12-18, 2026", "rio  de janeiro ,BRAZIL"))
+
+	// The second row normalises to "rio de janeiro, BRAZIL": same cache key, but the
+	// provider only knows the canonical spelling, so what matters is the single call.
+	_, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, calls)
+}
+
+func TestRun_ProviderFailureStagesTheRecordAndTheRunContinues(t *testing.T) {
+	// Acceptance: a provider failure stages the record and the run continues.
+	tx := beginTx(t)
+	geo := fakeGeocoder{
+		known: rio.known,
+		errs:  map[string]error{"Lisbon, Portugal": fmt.Errorf("provider returned 503")},
+	}
+	repo := newFixtureRepo(t, conference("A", "April 12-18, 2026", "Lisbon, Portugal")+conference("B", "April 12-18, 2026", "Rio de Janeiro, Brazil"))
+
+	report, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.HeldForReview)
+	assert.Equal(t, 1, report.Created)
+	assert.Contains(t, report.Records[0].Reason, "geocoder")
+	assert.Equal(t, 1, report.Geocoder.Failures)
+}
+
+func TestRun_FlagsCoarseAndAmbiguousGeocodingResultsForReview(t *testing.T) {
+	// Acceptance: confident means city-level or better; coarser results are flagged.
+	tx := beginTx(t)
+	geo := fakeGeocoder{
+		known: map[string]importer.Location{"Paris, France": {Latitude: 46, Longitude: 2, Precision: importer.PrecisionCountry}},
+		errs:  map[string]error{"Springfield, United States": importer.ErrAmbiguousPlace},
+	}
+	repo := newFixtureRepo(t, conference("A", "April 12-18, 2026", "Paris, France")+conference("B", "April 12-18, 2026", "Springfield, United States"))
+
+	report, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, report.HeldForReview)
+	assert.Contains(t, report.Records[0].Reason, "city level")
+	assert.Contains(t, report.Records[1].Reason, "ambiguous")
+	assert.Equal(t, 1, report.Geocoder.Ambiguous)
+}
+
+func TestRun_WithoutAProviderOnlyTheCacheIsUsed(t *testing.T) {
+	// Spec: dry run geocodes only from cache unless explicitly enabled.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, conference("ICSE", "April 12-18, 2026", "Rio de Janeiro, Brazil"))
+
+	cold, err := runDry(t, tx, repo, nil, importer.DefaultLimits())
+	require.NoError(t, err)
+	_, err = runDry(t, tx, repo, rio, importer.DefaultLimits()) // explicit geocoding fills the cache
+	require.NoError(t, err)
+	warm, err := runDry(t, tx, repo, nil, importer.DefaultLimits())
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, cold.HeldForReview)
+	assert.Contains(t, cold.Records[0].Reason, "not in the cache")
+	assert.Equal(t, 1, warm.Created)
 }

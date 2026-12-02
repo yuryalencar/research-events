@@ -34,6 +34,7 @@ type seConference struct {
 	Description string   `yaml:"description"`
 	Year        int      `yaml:"year"`
 	Link        string   `yaml:"link"`
+	Date        string   `yaml:"date"`
 	Place       string   `yaml:"place"`
 	Note        string   `yaml:"note"`
 	Tags        []string `yaml:"tags"`
@@ -89,6 +90,7 @@ func mapConference(c seConference, kindByTag map[string]string) RecordResult {
 		FullName:   strings.TrimSpace(c.Description),
 		Year:       c.Year,
 		WebsiteURL: c.Link,
+		Date:       strings.TrimSpace(c.Date),
 		Place:      strings.TrimSpace(c.Place),
 		Note:       strings.TrimSpace(c.Note),
 		Deadlines:  c.Deadline,
