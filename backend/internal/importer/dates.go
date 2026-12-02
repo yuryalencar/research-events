@@ -22,7 +22,9 @@ type EventDate struct {
 
 var (
 	// "(co-located with FSE)" or a trailing "with ICSE 2026" / "co-located with FSE".
-	parenSuffix = regexp.MustCompile(`(?i)\s*\((.*?)\)\s*$`)
+	// Other parentheticals such as "(Hybrid)" are deliberately not stripped: they
+	// are not co-location, so the date stays unrecognised and the record is held.
+	parenSuffix = regexp.MustCompile(`(?i)\s*\(((?:co-?located\s+)?with\s.*?)\)\s*$`)
 	withSuffix  = regexp.MustCompile(`(?i)[\s,;]+((?:co-?located\s+)?with\s+.+)$`)
 
 	// Month D[, YYYY] [- [Month] D[, YYYY]]

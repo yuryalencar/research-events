@@ -476,3 +476,29 @@ func TestRun_WithoutAProviderOnlyTheCacheIsUsed(t *testing.T) {
 	assert.Contains(t, cold.Records[0].Reason, "not in the cache")
 	assert.Equal(t, 1, warm.Created)
 }
+
+func TestRun_CancelledContextFailsTheRunInsteadOfStagingEveryRecord(t *testing.T) {
+	// Spec: whole-run failures are non-zero; only individual record failures are staged.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, conference("A", "April 12-18, 2026", "Lisbon, Portugal")+conference("B", "April 12-18, 2026", "Rio de Janeiro, Brazil"))
+	ctx, cancel := context.WithCancel(context.Background())
+	geo := fakeGeocoder{errs: map[string]error{"Lisbon, Portugal": context.Canceled}}
+	cancelling := cancelOnCall{inner: geo, cancel: cancel}
+
+	report, err := importer.Run(ctx, tx, importer.Deps{
+		Source: importer.NewSEDeadlines(repo, "main"), Geocoder: cancelling,
+	}, importer.Options{Mode: importer.ModeDryRun, Limits: importer.DefaultLimits()})
+
+	require.Error(t, err)
+	assert.Equal(t, 0, report.Created+report.HeldForReview) // nothing after the cancellation was staged
+}
+
+type cancelOnCall struct {
+	inner  importer.Geocoder
+	cancel context.CancelFunc
+}
+
+func (c cancelOnCall) Geocode(ctx context.Context, p importer.Place) (importer.Location, error) {
+	c.cancel()
+	return c.inner.Geocode(ctx, p)
+}

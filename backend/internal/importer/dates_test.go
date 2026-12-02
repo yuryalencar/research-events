@@ -32,6 +32,7 @@ func TestParseEventDate(t *testing.T) {
 		{name: "abbreviated months", raw: "Sept. 14-18, 2026", sourceYear: 2026, start: day(2026, 9, 14), end: day(2026, 9, 18)},
 		{name: "parenthesised co-location suffix is stripped and kept", raw: "April 12-18, 2026 (co-located with ICSE 2026)", sourceYear: 2026, start: day(2026, 4, 12), end: day(2026, 4, 18), suffix: "co-located with ICSE 2026"},
 		{name: "bare with-suffix is stripped and kept", raw: "April 12-18, 2026 with ICSE 2026", sourceYear: 2026, start: day(2026, 4, 12), end: day(2026, 4, 18), suffix: "with ICSE 2026"},
+		{name: "non co-location parenthetical is not mislabelled as a suffix", raw: "April 12-18, 2026 (Hybrid)", sourceYear: 2026, reason: "unrecognised"},
 		{name: "TBD", raw: "TBD", sourceYear: 2026, reason: "TBD"},
 		{name: "missing", raw: "  ", sourceYear: 2026, reason: "missing"},
 		{name: "no year is never guessed", raw: "April 12-18", sourceYear: 2026, reason: "year"},

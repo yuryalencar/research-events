@@ -180,6 +180,11 @@ func precisionOf(addressType string) Precision {
 	case "city", "town", "village", "municipality", "district", "city_district",
 		"suburb", "borough", "hamlet", "locality", "neighbourhood", "quarter":
 		return PrecisionCity
+	case "building", "house", "house_number", "road", "street", "amenity", "office",
+		"shop", "tourism", "leisure", "man_made", "university", "college", "school":
+		return PrecisionAddress
 	}
-	return PrecisionAddress
+	// Unknown types (island, archipelago, continent...) are never assumed to be
+	// confident: they stay below city level and wait for review.
+	return PrecisionUnknown
 }

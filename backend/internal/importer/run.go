@@ -63,7 +63,11 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 	report.Discovered = len(results)
 	geo := cachedGeocoder{db: db, provider: deps.Geocoder, stats: &report.Geocoder}
 	for _, res := range results {
-		report.add(classify(ctx, geo, res))
+		rec, err := classify(ctx, geo, res)
+		if err != nil {
+			return err // whole-run failure: cancellation or our own cache database
+		}
+		report.add(rec)
 	}
 	return nil
 }
@@ -72,12 +76,12 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 // website is a valid URL, it has a deadline, its dates parse without guessing
 // and match the source year, and its location resolves to city level or better
 // (ADR 0001). Every failed check adds a reason; nothing is ever guessed.
-func classify(ctx context.Context, geo Geocoder, res RecordResult) RecordReport {
+func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport, error) {
 	switch {
 	case res.Err != nil:
-		return RecordReport{Name: res.Name, Outcome: OutcomeFailed, Reason: res.Err.Error()}
+		return RecordReport{Name: res.Name, Outcome: OutcomeFailed, Reason: res.Err.Error()}, nil
 	case res.Skipped != "":
-		return RecordReport{Name: res.Name, Outcome: OutcomeSkipped, Reason: res.Skipped}
+		return RecordReport{Name: res.Name, Outcome: OutcomeSkipped, Reason: res.Skipped}, nil
 	}
 	rec := res.Record
 	out := RecordReport{Name: rec.Name}
@@ -105,6 +109,9 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) RecordReport 
 	} else {
 		out.City, out.Region, out.Country = place.City, place.Region, place.Country
 		loc, err := geo.Geocode(ctx, place)
+		if ctx.Err() != nil || errors.Is(err, errCacheStore) {
+			return out, errors.Join(ctx.Err(), err)
+		}
 		if reason := locationReason(loc, err); reason != "" {
 			reasons = append(reasons, reason)
 		} else {
@@ -114,10 +121,10 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) RecordReport 
 
 	if len(reasons) > 0 {
 		out.Outcome, out.Reason = OutcomeHeld, strings.Join(reasons, "; ")
-		return out
+		return out, nil
 	}
 	out.Outcome = OutcomeCreated
-	return out
+	return out, nil
 }
 
 // locationReason turns a geocoding outcome into a review reason ("" means confident).

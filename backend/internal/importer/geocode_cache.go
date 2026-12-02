@@ -17,6 +17,10 @@ type GeocodeStats struct {
 	Failures      int `json:"failures"`
 }
 
+// errCacheStore marks a failure of our own database, not of the provider. It
+// fails the whole run instead of staging a single record.
+var errCacheStore = errors.New("geocode cache unavailable")
+
 type geocodeCacheRow struct {
 	PlaceKey  string
 	City      string
@@ -48,8 +52,7 @@ func (c cachedGeocoder) Geocode(ctx context.Context, place Place) (Location, err
 		return Location{Latitude: row.Latitude, Longitude: row.Longitude,
 			Precision: parsePrecision(row.Precision), Provider: row.Provider}, nil
 	case !errors.Is(err, gorm.ErrRecordNotFound):
-		c.stats.Failures++
-		return Location{}, fmt.Errorf("read geocode cache: %w", err)
+		return Location{}, fmt.Errorf("%w: read: %v", errCacheStore, err)
 	}
 
 	if c.provider == nil {
@@ -75,7 +78,7 @@ func (c cachedGeocoder) Geocode(ctx context.Context, place Place) (Location, err
 		Latitude: loc.Latitude, Longitude: loc.Longitude,
 		Precision: loc.Precision.String(), Provider: loc.Provider,
 	}).Error; err != nil {
-		return loc, fmt.Errorf("write geocode cache: %w", err)
+		return loc, fmt.Errorf("%w: write: %v", errCacheStore, err)
 	}
 	return loc, nil
 }

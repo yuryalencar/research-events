@@ -156,3 +156,23 @@ func TestNewNominatim_RequiresAUserAgent(t *testing.T) {
 	_, err := importer.NewNominatim(importer.NominatimConfig{BaseURL: "http://x"})
 	assert.Error(t, err)
 }
+
+func TestNominatim_UnknownAddressTypeIsNotTreatedAsConfident(t *testing.T) {
+	body := `[{"lat":"-3.1","lon":"-60.0","addresstype":"archipelago","address":{"country_code":"br"}}]`
+	n := newNominatim(t, serve([]byte(body)))
+
+	loc, err := n.Geocode(context.Background(), importer.NormalizePlace("Somewhere, Brazil"))
+
+	require.NoError(t, err)
+	assert.Less(t, loc.Precision, importer.PrecisionCity)
+}
+
+func TestNominatim_BuildingResultIsAddressPrecision(t *testing.T) {
+	body := `[{"lat":"-3.1","lon":"-60.0","addresstype":"building","address":{"country_code":"br"}}]`
+	n := newNominatim(t, serve([]byte(body)))
+
+	loc, err := n.Geocode(context.Background(), importer.NormalizePlace("Somewhere, Brazil"))
+
+	require.NoError(t, err)
+	assert.Equal(t, importer.PrecisionAddress, loc.Precision)
+}
