@@ -1,0 +1,69 @@
+package importer
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Outcome of one record in a run.
+type Outcome string
+
+const (
+	OutcomeCreated Outcome = "created" // in dry run: would be created
+	OutcomeHeld    Outcome = "held_for_review"
+	OutcomeSkipped Outcome = "skipped"
+	OutcomeFailed  Outcome = "failed"
+)
+
+type RecordReport struct {
+	Name    string  `json:"name"`
+	Outcome Outcome `json:"outcome"`
+	Reason  string  `json:"reason,omitempty"`
+}
+
+// Report is the result of a run: human-readable via Text, machine-readable via JSON.
+type Report struct {
+	RunID         uint           `json:"run_id"`
+	Source        string         `json:"source"`
+	Commit        string         `json:"commit"`
+	Mode          Mode           `json:"mode"`
+	StartedAt     time.Time      `json:"started_at"`
+	FinishedAt    time.Time      `json:"finished_at"`
+	Discovered    int            `json:"discovered"`
+	Created       int            `json:"created"`
+	HeldForReview int            `json:"held_for_review"`
+	Skipped       int            `json:"skipped"`
+	Failed        int            `json:"failed"`
+	Records       []RecordReport `json:"records"`
+}
+
+func (r *Report) add(rec RecordReport) {
+	r.Records = append(r.Records, rec)
+	switch rec.Outcome {
+	case OutcomeCreated:
+		r.Created++
+	case OutcomeHeld:
+		r.HeldForReview++
+	case OutcomeSkipped:
+		r.Skipped++
+	case OutcomeFailed:
+		r.Failed++
+	}
+}
+
+// Text renders the report for a human.
+func (r Report) Text() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Import run #%d (%s, %s) from %s @ %s\n", r.RunID, r.Source, r.Mode, r.Source, r.Commit)
+	fmt.Fprintf(&b, "discovered=%d created=%d held_for_review=%d skipped=%d failed=%d\n",
+		r.Discovered, r.Created, r.HeldForReview, r.Skipped, r.Failed)
+	for _, rec := range r.Records {
+		fmt.Fprintf(&b, "  - %s: %s", rec.Name, rec.Outcome)
+		if rec.Reason != "" {
+			fmt.Fprintf(&b, " (%s)", rec.Reason)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
