@@ -265,6 +265,21 @@ describe("useSubmitWizard", () => {
     expect(valid).toBe(true)
   })
 
+  it("validateStep2 measures length after trimming, matching what is sent", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => {
+      fillStep2(result.current)
+      result.current.updateField("summary", "a".repeat(280) + "   ")
+    })
+
+    let valid = false
+    act(() => {
+      valid = result.current.validateStep2()
+    })
+    expect(valid).toBe(true)
+  })
+
   it("submit sets submittedEvent on 201 success", async () => {
     // Spec: "201 → success screen with event details"
     vi.mocked(submitEvent).mockResolvedValue(mockSubmitResult)

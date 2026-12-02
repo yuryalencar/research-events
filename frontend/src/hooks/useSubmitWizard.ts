@@ -92,15 +92,15 @@ function computeErrors(data: WizardFormData): WizardErrors {
     errors.submitterEmail = "Enter a valid email address"
   }
   if (!data.name.trim()) {
-    errors.name = "Full event name is required"
+    errors.name = "Event name is required"
   }
-  if ([...data.fullName].length > MAX_FULL_NAME_LENGTH) {
+  if ([...data.fullName.trim()].length > MAX_FULL_NAME_LENGTH) {
     errors.fullName = `Full name must be at most ${MAX_FULL_NAME_LENGTH} characters`
   }
-  if ([...data.summary].length > MAX_SUMMARY_LENGTH) {
+  if ([...data.summary.trim()].length > MAX_SUMMARY_LENGTH) {
     errors.summary = `Summary must be at most ${MAX_SUMMARY_LENGTH} characters`
   }
-  if ([...data.note].length > MAX_NOTE_LENGTH) {
+  if ([...data.note.trim()].length > MAX_NOTE_LENGTH) {
     errors.note = `Note must be at most ${MAX_NOTE_LENGTH} characters`
   }
   if (!data.slug.trim()) {

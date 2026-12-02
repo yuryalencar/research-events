@@ -20,11 +20,11 @@ request:
     topics: array of string (required, 1 to 5 unique Topic slugs, e.g. ["computer-science"])
       # Slugs come from GET /api/v1/topics. Unknown slugs are rejected.
     tier: string (optional, enum: ["A*", "A", "B", "C", "unranked"], default "unranked")
+      # CORE-style conference ranking. Most submitters won't know it — omit to
+      # default to "unranked"; admins/moderators can set it later during review.
     full_name: string (optional, max 300 characters, default "")
     summary: string (optional, max 280 characters, our own wording, default "")
     note: string (optional, max 500 characters, plain text, default "")
-      # CORE-style conference ranking. Most submitters won't know it — omit to
-      # default to "unranked"; admins/moderators can set it later during review.
     submitter:
       name: string (required)
       email: string (required, valid email format)
