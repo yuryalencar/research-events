@@ -31,6 +31,7 @@ const makeEvent = (overrides: Partial<EventListItem> = {}): EventListItem => ({
   year: 2026,
   created_by: { id: 3, name: "Carol", email: "carol@example.com" },
   last_updated_by: { id: 3, name: "Carol", email: "carol@example.com" },
+  imported_from: null,
   deadlines: [],
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",

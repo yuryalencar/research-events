@@ -523,6 +523,8 @@
     "noUpcomingDeadlines": "Keine anstehenden Fristen.",
     "manageDeadlinesLabel": "Fristen verwalten",
     "addedBy": "Hinzugefügt von {name}",
+    "imported": "Importiert",
+    "dataFrom": "Daten von {name}",
     "updatedBy": "Aktualisiert von {name}",
     "optional": "Optional",
     "deadlineTypes": {

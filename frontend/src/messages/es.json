@@ -523,6 +523,8 @@
     "noUpcomingDeadlines": "No hay plazos próximos.",
     "manageDeadlinesLabel": "Gestionar plazos",
     "addedBy": "Agregado por {name}",
+    "imported": "Importado",
+    "dataFrom": "Datos de {name}",
     "updatedBy": "Actualizado por {name}",
     "optional": "Opcional",
     "deadlineTypes": {

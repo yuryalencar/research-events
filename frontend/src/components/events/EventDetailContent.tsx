@@ -111,6 +111,19 @@ function EventDetailContent({ event, onManageDeadlines }: EventDetailContentProp
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>{t("addedBy", { name: event.created_by.name })}</p>
         {showUpdatedBy && <p>{t("updatedBy", { name: event.last_updated_by.name })}</p>}
+        {event.imported_from !== null && (
+          <p className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline">{t("imported")}</Badge>
+            <a
+              href={event.imported_from.url}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2"
+            >
+              {t("dataFrom", { name: event.imported_from.name })}
+            </a>
+          </p>
+        )}
       </div>
     </div>
   )

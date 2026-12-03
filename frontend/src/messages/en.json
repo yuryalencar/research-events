@@ -523,6 +523,8 @@
     "noUpcomingDeadlines": "No upcoming deadlines.",
     "manageDeadlinesLabel": "Manage deadlines",
     "addedBy": "Added by {name}",
+    "imported": "Imported",
+    "dataFrom": "Data from {name}",
     "updatedBy": "Updated by {name}",
     "optional": "Optional",
     "deadlineTypes": {

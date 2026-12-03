@@ -69,6 +69,7 @@ function EventTableCard({ event }: EventTableCardProps): JSX.Element {
               </Badge>
             ))}
             {tierLabel !== null && <Badge>{tierLabel}</Badge>}
+            {event.imported_from !== null && <Badge variant="outline">{tDetail("imported")}</Badge>}
           </div>
 
           {/* Next deadline summary */}

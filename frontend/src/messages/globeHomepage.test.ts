@@ -33,6 +33,8 @@ const EXPECTED_EVENT_DETAIL_KEYS = [
   "noUpcomingDeadlines",
   "manageDeadlinesLabel",
   "addedBy",
+  "imported",
+  "dataFrom",
   "updatedBy",
   "optional",
   "deadlineTypes.abstract",

@@ -66,6 +66,12 @@ interface ListEventsParams {
   pagination?: "on" | "off"
 }
 
+// ImportedFrom is the marker and attribution of an Imported event ("Data from <name>" + link).
+interface ImportedFrom {
+  name: string
+  url: string
+}
+
 interface EventListItem {
   id: number
   name: string
@@ -84,6 +90,7 @@ interface EventListItem {
   status: EventStatus
   tier: EventTier
   year: number
+  imported_from: ImportedFrom | null // null for events submitted by a person
   created_by: UserSummary
   last_updated_by: UserSummary
   deadlines: DeadlineResponse[]
@@ -314,6 +321,7 @@ export type {
   ApiMeta,
   EventStatus,
   EventTier,
+  ImportedFrom,
   DeadlineType,
   UserSummary,
   DeadlineResponse,
