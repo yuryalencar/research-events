@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 
 	"gorm.io/gorm"
@@ -54,7 +56,7 @@ func loadSource(ctx context.Context, db *gorm.DB, key string) (sourceRow, error)
 func createEvent(ctx context.Context, db *gorm.DB, src sourceRow, topicSlugs []string, c candidate) (*model.Event, error) {
 	var existing *model.Event
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		slug, found, err := place(tx, src, c.Record)
+		slug, found, err := resolvePlacement(ctx, tx, src, c.Record)
 		if err != nil {
 			return err
 		}
@@ -107,18 +109,44 @@ func createEvent(ctx context.Context, db *gorm.DB, src sourceRow, topicSlugs []s
 // findImported returns the Event this candidate was already imported as, or nil.
 // Read-only, so a dry run can report duplicates too.
 func findImported(ctx context.Context, db *gorm.DB, src sourceRow, c candidate) (*model.Event, error) {
-	_, found, err := place(db.WithContext(ctx), src, c.Record)
+	_, found, err := resolvePlacement(ctx, db, src, c.Record)
 	return found, err
 }
 
-// sameData reports whether an existing Event holds exactly the values a fresh
-// import would write. Anything an admin edited (or upstream changed) shows up as a difference.
-func sameData(e model.Event, c candidate) bool {
+// sameData reports whether an existing Event holds exactly what a fresh import
+// would write, Tier and Topics included. Anything an admin edited (or upstream
+// changed) shows up as a difference.
+func sameData(e model.Event, c candidate, topicSlugs []string) bool {
 	return e.Name == c.Record.Name && e.FullName == c.Record.FullName && e.Note == c.Record.Note &&
 		e.WebsiteURL == c.Record.WebsiteURL && e.Year == c.Record.Year &&
 		e.City == c.Place.City && e.Country == c.Place.Country &&
 		e.Latitude == c.Location.Latitude && e.Longitude == c.Location.Longitude &&
-		e.StartDate.Equal(c.Date.Start) && e.EndDate.Equal(c.Date.End)
+		e.StartDate.Equal(c.Date.Start) && e.EndDate.Equal(c.Date.End) &&
+		e.Tier == model.EventTierUnranked && sameTopics(e.Topics, topicSlugs)
+}
+
+func sameTopics(topics []model.Topic, slugs []string) bool {
+	have := make([]string, 0, len(topics))
+	for _, t := range topics {
+		have = append(have, t.Slug)
+	}
+	want := append([]string(nil), slugs...)
+	sort.Strings(have)
+	sort.Strings(want)
+	return slices.Equal(have, want)
+}
+
+// isRemoved reports whether an admin rejected or removed the Event: such an
+// Event must not be re-published by a later import.
+func isRemoved(e model.Event) bool {
+	return e.Status == model.EventStatusRejected || e.DeletedAt.Valid
+}
+
+// isSameConference is the identity of an Imported event: same Source, name,
+// year and website. Two conferences that only share a name are different.
+func isSameConference(e model.Event, src sourceRow, rec Record) bool {
+	return e.SourceID != nil && *e.SourceID == src.ID &&
+		e.Name == rec.Name && e.Year == rec.Year && e.WebsiteURL == rec.WebsiteURL
 }
 
 // --- Slugs ---
@@ -141,31 +169,57 @@ func slugSuffix(sourceKey string, rec Record) string {
 	return hex.EncodeToString(sum[:])[:6]
 }
 
-// place decides where a record lands. Candidate slugs are tried in a fixed
-// order (plain, then plain+suffix); at each one an active Event either
-//   - is this same conference from this Source (same Source, name, year and website)
-//     -> already imported: return it, create nothing;
-//   - is some other Event (a Submission, another Source, or a different conference
-//     with the same name) -> try the next slug;
-//   - does not exist -> the slug is free.
+// resolvePlacement decides where a record lands. Candidate slugs are tried in a
+// fixed order (plain, then plain+suffix). At each slug:
+//   - this same conference from this Source exists, in ANY state (including
+//     rejected or soft-deleted, so an admin's decision survives re-runs)
+//     -> return it, create nothing;
+//   - some other Event holds the slug as pending or approved (a Submission,
+//     another Source, a different conference with the same name) -> next slug;
+//   - otherwise the slug is free (a rejected Event frees its slug for others).
 //
 // Because the order and the suffix are deterministic, a re-run finds its own events.
-func place(tx *gorm.DB, src sourceRow, rec Record) (string, *model.Event, error) {
+func resolvePlacement(ctx context.Context, db *gorm.DB, src sourceRow, rec Record) (string, *model.Event, error) {
 	base := baseSlug(rec.Name, rec.Year)
 	for _, slug := range []string{base, base + "-" + slugSuffix(src.Key, rec)} {
-		var found []model.Event
-		err := tx.Where("slug = ? AND status IN ?", slug,
-			[]model.EventStatus{model.EventStatusPending, model.EventStatusApproved}).Limit(1).Find(&found).Error
+		var rows []model.Event
+		// Unscoped: include soft-deleted rows, which still record that we imported it.
+		err := db.WithContext(ctx).Unscoped().Preload("Topics").Where("slug = ?", slug).Find(&rows).Error
 		if err != nil {
 			return "", nil, err
 		}
-		if len(found) == 0 {
-			return slug, nil, nil
+		if mine := pickOwn(rows, src, rec); mine != nil {
+			return slug, mine, nil
 		}
-		e := found[0]
-		if e.SourceID != nil && *e.SourceID == src.ID && e.Name == rec.Name && e.Year == rec.Year && e.WebsiteURL == rec.WebsiteURL {
-			return slug, &e, nil
+		if !holdsActive(rows) {
+			return slug, nil, nil
 		}
 	}
 	return "", nil, errors.New("slug " + base + " and its suffixed variant are both taken by other events")
+}
+
+// pickOwn returns this conference's row among the rows sharing a slug,
+// preferring a live one over a rejected or removed one.
+func pickOwn(rows []model.Event, src sourceRow, rec Record) *model.Event {
+	var removed *model.Event
+	for i := range rows {
+		if !isSameConference(rows[i], src, rec) {
+			continue
+		}
+		if !isRemoved(rows[i]) {
+			return &rows[i]
+		}
+		removed = &rows[i]
+	}
+	return removed
+}
+
+// holdsActive reports whether any row is a live (pending or approved) Event.
+func holdsActive(rows []model.Event) bool {
+	for _, e := range rows {
+		if !e.DeletedAt.Valid && e.Status != model.EventStatusRejected {
+			return true
+		}
+	}
+	return false
 }

@@ -214,7 +214,9 @@ func settle(ctx context.Context, db *gorm.DB, src sourceRow, topics []string, mo
 		return ctx.Err()
 	case err != nil:
 		rec.Outcome, rec.Reason = OutcomeFailed, fmt.Sprintf("could not create event: %v", err)
-	case existing != nil && sameData(*existing, c):
+	case existing != nil && isRemoved(*existing):
+		rec.Outcome, rec.Reason = OutcomeSkipped, "previously imported, then rejected or removed by an admin (not re-created)"
+	case existing != nil && sameData(*existing, c, topics):
 		rec.Outcome, rec.Reason = OutcomeUnchanged, "already imported with the same data"
 	case existing != nil:
 		rec.Outcome, rec.Reason = OutcomeSkipped, "already imported and its data differs from the source (existing event kept)"

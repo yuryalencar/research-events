@@ -624,7 +624,7 @@ func TestRun_Apply_AttributesEventAndAuditEntryToTheSourceSystemUser(t *testing.
 	require.NoError(t, tx.Raw(`SELECT u.id, u.role, u.password_hash FROM users u JOIN sources s ON s.system_user_id = u.id WHERE s.key = 'se-deadlines'`).Scan(&sys).Error)
 	require.NotZero(t, sys.ID)
 	assert.Nil(t, sys.PasswordHash, "system user cannot log in")
-	assert.NotEqual(t, "admin", sys.Role)
+	assert.Equal(t, "contributor", sys.Role, "only admin and moderator can log in")
 	assert.Equal(t, sys.ID, e.CreatedBy)
 
 	var audits []struct {
@@ -781,4 +781,108 @@ func TestRun_DryRun_ReportsAlreadyImportedConferencesAsUnchanged(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0, report.Created)
 	assert.Equal(t, 1, report.Unchanged)
+}
+
+// --- Moderation and edits survive re-runs (review of #7) ---
+
+func importedID(t *testing.T, tx *gorm.DB) uint {
+	t.Helper()
+	rows := loadEvents(t, tx, "ICSE")
+	require.Len(t, rows, 1)
+	return rows[0].ID
+}
+
+func TestRun_Apply_DoesNotRecreateAnImportedEventAnAdminRejected(t *testing.T) {
+	// An admin's rejection is a decision: the next run must not publish the event again.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET status = 'rejected' WHERE id = ?`, importedID(t, tx)).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 1, report.Skipped)
+	assert.Contains(t, report.Records[0].Reason, "rejected or removed")
+	rows := loadEvents(t, tx, "ICSE")
+	require.Len(t, rows, 1)
+	assert.Equal(t, "rejected", rows[0].Status)
+}
+
+func TestRun_Apply_DoesNotRecreateAnImportedEventThatWasSoftDeleted(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET deleted_at = NOW() WHERE id = ?`, importedID(t, tx)).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 1, report.Skipped)
+	var n int64
+	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM events WHERE name = 'ICSE'`).Scan(&n).Error)
+	assert.EqualValues(t, 1, n)
+}
+
+func TestRun_Apply_ReportsAdminEditedTierAsDifferentInsteadOfUnchanged(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET tier = 'A' WHERE id = ?`, importedID(t, tx)).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Unchanged)
+	assert.Equal(t, 1, report.Skipped)
+	assert.Contains(t, report.Records[0].Reason, "differs")
+}
+
+func TestRun_Apply_ReportsAdminEditedTopicsAsDifferentInsteadOfUnchanged(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`INSERT INTO event_topics (event_id, topic_id) SELECT ?, id FROM topics WHERE slug = 'computer-science'`, importedID(t, tx)).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Unchanged)
+	assert.Equal(t, 1, report.Skipped)
+}
+
+func TestRun_Apply_RecordIsFailedNotCreatedWhenTheSourceTopicIsRetired(t *testing.T) {
+	// A systemic problem (the Source's Topic is unavailable) is reported per record and nothing is half-created.
+	tx := beginTx(t)
+	require.NoError(t, tx.Exec(`UPDATE topics SET retired_at = NOW() WHERE slug = 'software-engineering'`).Error)
+	before := count(t, tx, "events")
+
+	report, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Failed)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, before, count(t, tx, "events"))
+}
+
+func TestRun_Apply_SecondRunAfterRejectionStillAllowsADifferentConferenceWithTheSameName(t *testing.T) {
+	// The rejected event's slug stays reserved only for the same conference (same website);
+	// a different conference with that name is a new Event.
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET status = 'rejected' WHERE id = ?`, importedID(t, tx)).Error)
+
+	other := strings.Replace(cleanConference, "https://conf.researchr.org/home/icse-2026", "https://example.org/another-icse", 1)
+	report, err := runApply(t, tx, newFixtureRepo(t, other), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Created)
+	assert.Len(t, loadEvents(t, tx, "ICSE"), 2)
 }
