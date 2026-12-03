@@ -20,7 +20,7 @@ import (
 func Run(ctx context.Context, db *gorm.DB, deps Deps, opts Options) (Report, error) {
 	report := Report{Source: deps.Source.Key(), Mode: opts.Mode, StartedAt: time.Now().UTC()}
 
-	if opts.Mode != ModeDryRun {
+	if opts.Mode != ModeDryRun && opts.Mode != ModeApply {
 		return report, fmt.Errorf("mode %q is not supported yet", opts.Mode)
 	}
 
@@ -39,7 +39,8 @@ func Run(ctx context.Context, db *gorm.DB, deps Deps, opts Options) (Report, err
 	return report, runErr
 }
 
-// execute clones, reads, parses and classifies. It never writes Events.
+// execute clones, reads, parses and classifies. In apply mode it also creates
+// an Event for every clean record; in dry run it never writes Events.
 func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *Report) error {
 	clone, cleanup, err := cloneRepo(ctx, deps.Source.RepoURL(), deps.Source.Branch(), opts.Limits.CloneTimeout)
 	defer cleanup() // runs on success and on error
@@ -62,10 +63,26 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 
 	report.Discovered = len(results)
 	geo := cachedGeocoder{db: db, provider: deps.Geocoder, stats: &report.Geocoder}
+	var src sourceRow
+	if opts.Mode == ModeApply {
+		if src, err = loadSource(ctx, db, deps.Source.Key()); err != nil {
+			return err
+		}
+	}
 	for _, res := range results {
-		rec, err := classify(ctx, geo, res)
+		rec, cand, err := classify(ctx, geo, res)
 		if err != nil {
 			return err // whole-run failure: cancellation or our own cache database
+		}
+		if opts.Mode == ModeApply && cand != nil {
+			// Each record gets its own transaction: one bad insert must not undo
+			// the events already created, nor stop the rest of the run.
+			if err := createEvent(ctx, db, src, deps.Source.TopicSlugs(), *cand); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				rec.Outcome, rec.Reason = OutcomeFailed, fmt.Sprintf("could not create event: %v", err)
+			}
 		}
 		report.add(rec)
 	}
@@ -76,16 +93,17 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 // website is a valid URL, it has a deadline, its dates parse without guessing
 // and match the source year, and its location resolves to city level or better
 // (ADR 0001). Every failed check adds a reason; nothing is ever guessed.
-func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport, error) {
+func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport, *candidate, error) {
 	switch {
 	case res.Err != nil:
-		return RecordReport{Name: res.Name, Outcome: OutcomeFailed, Reason: res.Err.Error()}, nil
+		return RecordReport{Name: res.Name, Outcome: OutcomeFailed, Reason: res.Err.Error()}, nil, nil
 	case res.Skipped != "":
-		return RecordReport{Name: res.Name, Outcome: OutcomeSkipped, Reason: res.Skipped}, nil
+		return RecordReport{Name: res.Name, Outcome: OutcomeSkipped, Reason: res.Skipped}, nil, nil
 	}
 	rec := res.Record
 	out := RecordReport{Name: rec.Name}
 	var reasons []string
+	var loc Location
 
 	if !validHTTPURL(rec.WebsiteURL) {
 		reasons = append(reasons, "invalid website URL")
@@ -108,9 +126,10 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 		reasons = append(reasons, place.Reason)
 	} else {
 		out.City, out.Region, out.Country = place.City, place.Region, place.Country
-		loc, err := geo.Geocode(ctx, place)
+		var err error
+		loc, err = geo.Geocode(ctx, place)
 		if ctx.Err() != nil || errors.Is(err, errCacheStore) {
-			return out, errors.Join(ctx.Err(), err)
+			return out, nil, errors.Join(ctx.Err(), err)
 		}
 		if reason := locationReason(loc, err); reason != "" {
 			reasons = append(reasons, reason)
@@ -121,10 +140,10 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 
 	if len(reasons) > 0 {
 		out.Outcome, out.Reason = OutcomeHeld, strings.Join(reasons, "; ")
-		return out, nil
+		return out, nil, nil
 	}
 	out.Outcome = OutcomeCreated
-	return out, nil
+	return out, &candidate{Record: *rec, Place: place, Date: date, Location: loc}, nil
 }
 
 // locationReason turns a geocoding outcome into a review reason ("" means confident).

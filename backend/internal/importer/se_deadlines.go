@@ -19,10 +19,11 @@ type SEDeadlines struct{ repo, branch string }
 
 func NewSEDeadlines(repo, branch string) SEDeadlines { return SEDeadlines{repo: repo, branch: branch} }
 
-func (SEDeadlines) Key() string         { return "se-deadlines" }
-func (s SEDeadlines) RepoURL() string   { return s.repo }
-func (s SEDeadlines) Branch() string    { return s.branch }
-func (SEDeadlines) DataFiles() []string { return []string{seConferencesFile, seTypesFile} }
+func (SEDeadlines) Key() string          { return "se-deadlines" }
+func (s SEDeadlines) RepoURL() string    { return s.repo }
+func (s SEDeadlines) Branch() string     { return s.branch }
+func (SEDeadlines) TopicSlugs() []string { return []string{"software-engineering"} }
+func (SEDeadlines) DataFiles() []string  { return []string{seConferencesFile, seTypesFile} }
 
 type seType struct {
 	Tag  string `yaml:"tag"`

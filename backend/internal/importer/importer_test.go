@@ -304,17 +304,6 @@ func TestRun_EnforcesInputLimits(t *testing.T) {
 	})
 }
 
-func TestRun_ApplyModeIsNotYetSupported(t *testing.T) {
-	tx := beginTx(t)
-	repo := newFixtureRepo(t, cleanConference)
-
-	_, err := importer.Run(context.Background(), tx, importer.Deps{
-		Source: importer.NewSEDeadlines(repo, "main"), Geocoder: rio,
-	}, importer.Options{Mode: importer.ModeApply, Limits: importer.DefaultLimits()})
-
-	require.Error(t, err)
-}
-
 // --- Dates, places and geocoding (#6) ---
 
 // conference builds one upstream row for the date/place tests.
@@ -549,4 +538,163 @@ func TestRun_FoundPlaceNeverExpires(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, calls)
+}
+
+// --- Applying clean conferences (#7) ---
+
+func runApply(t *testing.T, tx *gorm.DB, repo string, geo importer.Geocoder) (importer.Report, error) {
+	t.Helper()
+	return importer.Run(context.Background(), tx, importer.Deps{
+		Source:   importer.NewSEDeadlines(repo, "main"),
+		Geocoder: geo,
+	}, importer.Options{Mode: importer.ModeApply, Limits: importer.DefaultLimits()})
+}
+
+type importedRow struct {
+	ID         uint
+	Name       string
+	FullName   string
+	Note       string
+	Slug       string
+	Status     string
+	Tier       string
+	WebsiteURL string
+	City       string
+	Country    string
+	Year       int
+	SourceID   *uint
+	CreatedBy  uint
+}
+
+func loadEvents(t *testing.T, tx *gorm.DB, name string) []importedRow {
+	t.Helper()
+	var rows []importedRow
+	require.NoError(t, tx.Raw(`SELECT id, name, full_name, note, slug, status, tier, website_url, city, country, year,
+		source_id, created_by_id AS created_by FROM events WHERE name = ? ORDER BY id`, name).Scan(&rows).Error)
+	return rows
+}
+
+func TestRun_Apply_CreatesApprovedImportedEventFromCleanConference(t *testing.T) {
+	// Acceptance: a clean conference becomes an approved, publicly visible Event with the imported marker and attribution.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Created)
+	rows := loadEvents(t, tx, "ICSE")
+	require.Len(t, rows, 1)
+	e := rows[0]
+	assert.Equal(t, "approved", e.Status)
+	assert.Equal(t, "unranked", e.Tier)
+	assert.Equal(t, "International Conference on Software Engineering", e.FullName)
+	assert.Equal(t, "Abstract due a week earlier", e.Note)
+	assert.Equal(t, "https://conf.researchr.org/home/icse-2026", e.WebsiteURL)
+	assert.Equal(t, "Rio de Janeiro", e.City)
+	assert.Equal(t, "Brazil", e.Country)
+	assert.Equal(t, 2026, e.Year)
+	assert.Equal(t, "icse-2026", e.Slug)
+	require.NotNil(t, e.SourceID, "imported marker")
+
+	var src struct{ Name, URL string }
+	require.NoError(t, tx.Raw(`SELECT name, url FROM sources WHERE id = ?`, *e.SourceID).Scan(&src).Error)
+	assert.Equal(t, "se-deadlines", src.Name)
+	assert.NotEmpty(t, src.URL, "attribution link")
+
+	var topics []string
+	require.NoError(t, tx.Raw(`SELECT t.slug FROM event_topics et JOIN topics t ON t.id = et.topic_id WHERE et.event_id = ?`, e.ID).Scan(&topics).Error)
+	assert.Equal(t, []string{"software-engineering"}, topics)
+}
+
+func TestRun_Apply_AttributesEventAndAuditEntryToTheSourceSystemUser(t *testing.T) {
+	// Acceptance: a dedicated non-login system user exists per Source and is the audit actor; every creation writes an audit entry.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+
+	_, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	e := loadEvents(t, tx, "ICSE")[0]
+	var sys struct {
+		ID           uint
+		Role         string
+		PasswordHash *string
+	}
+	require.NoError(t, tx.Raw(`SELECT u.id, u.role, u.password_hash FROM users u JOIN sources s ON s.system_user_id = u.id WHERE s.key = 'se-deadlines'`).Scan(&sys).Error)
+	require.NotZero(t, sys.ID)
+	assert.Nil(t, sys.PasswordHash, "system user cannot log in")
+	assert.NotEqual(t, "admin", sys.Role)
+	assert.Equal(t, sys.ID, e.CreatedBy)
+
+	var audits []struct {
+		Action      string
+		ChangedByID uint
+	}
+	require.NoError(t, tx.Raw(`SELECT action, changed_by_id FROM audit_logs WHERE entity_type = 'event' AND entity_id = ?`, e.ID).Scan(&audits).Error)
+	require.Len(t, audits, 1)
+	assert.Equal(t, "created", audits[0].Action)
+	assert.Equal(t, sys.ID, audits[0].ChangedByID)
+}
+
+func TestRun_Apply_GivesCollidingSlugsAStableShortSuffix(t *testing.T) {
+	// Acceptance: slug collisions get a stable short suffix.
+	twin := conference("ICSE", "April 12-18, 2026", "Rio de Janeiro, Brazil")
+	twin = strings.Replace(twin, "https://example.org/ICSE", "https://example.org/other-icse", 1)
+
+	slugs := make([]string, 0, 2)
+	for i := 0; i < 2; i++ { // two independent runs: same input must give the same suffix
+		tx := beginTx(t)
+		repo := newFixtureRepo(t, cleanConference+twin)
+		_, err := runApply(t, tx, repo, rio)
+		require.NoError(t, err)
+		rows := loadEvents(t, tx, "ICSE")
+		// Roll back now: the open transaction holds a geocode-cache row the next iteration needs.
+		require.NoError(t, tx.Rollback().Error)
+		require.Len(t, rows, 2)
+		assert.Equal(t, "icse-2026", rows[0].Slug)
+		assert.NotEqual(t, "icse-2026", rows[1].Slug)
+		assert.Regexp(t, `^icse-2026-[0-9a-f]{6}$`, rows[1].Slug)
+		slugs = append(slugs, rows[1].Slug)
+	}
+	assert.Equal(t, slugs[0], slugs[1])
+}
+
+func TestRun_Apply_DoesNotCreateHeldConferences(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	before := count(t, tx, "events")
+
+	report, err := runApply(t, tx, repo, fakeGeocoder{})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.HeldForReview)
+	assert.Equal(t, before, count(t, tx, "events"))
+}
+
+func TestRun_Apply_CreatesEachRecordInItsOwnTransaction(t *testing.T) {
+	// Acceptance: each record is created in its own transaction.
+	// A record whose insert fails is reported as failed and does not stop the others.
+	tx := beginTx(t)
+	tooLong := strings.Replace(conference("BAD", "April 12-18, 2026", "Rio de Janeiro, Brazil"), "https://example.org/bad", "https://example.org/"+strings.Repeat("x", 2100), 1)
+	repo := newFixtureRepo(t, tooLong+cleanConference)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Created)
+	assert.Equal(t, 1, report.Failed)
+	assert.Empty(t, loadEvents(t, tx, "BAD"))
+	assert.Len(t, loadEvents(t, tx, "ICSE"), 1)
+	var orphanAudits int64
+	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM audit_logs a WHERE a.entity_type = 'event' AND NOT EXISTS (SELECT 1 FROM events e WHERE e.id = a.entity_id)`).Scan(&orphanAudits).Error)
+	assert.Zero(t, orphanAudits)
+}
+
+func TestRun_DryRun_StillWritesNoEvents(t *testing.T) {
+	tx := beginTx(t)
+	before := count(t, tx, "events")
+	_, err := runDry(t, tx, newFixtureRepo(t, cleanConference), rio, importer.DefaultLimits())
+	require.NoError(t, err)
+	assert.Equal(t, before, count(t, tx, "events"))
 }

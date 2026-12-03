@@ -1,5 +1,5 @@
 // Command import runs the event importer by hand: a thin wrapper around
-// importer.Run. Only dry run exists so far, so it never writes Events.
+// importer.Run. It defaults to a dry run; -dry-run=false creates Events.
 // Geocoding reads the cache only unless -geocode is given.
 //
 // It reads DATABASE_URL from the environment only and deliberately does NOT
@@ -33,7 +33,7 @@ func main() {
 func run() int {
 	repo := flag.String("repo", defaultSeDeadlinesRepo, "Source Git repository (URL or local path)")
 	branch := flag.String("branch", "", "Source branch (default: the remote's default branch)")
-	dryRun := flag.Bool("dry-run", true, "report what would change without writing Events (the only mode for now)")
+	dryRun := flag.Bool("dry-run", true, "report what would change without writing Events (use -dry-run=false to create Events)")
 	geocode := flag.Bool("geocode", false, "call the geocoding provider (Nominatim) on cache misses; without it only cached places resolve")
 	asJSON := flag.Bool("json", false, "print the machine-readable report instead of text")
 	flag.Parse()

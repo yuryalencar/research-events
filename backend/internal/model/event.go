@@ -47,6 +47,9 @@ type Event struct {
 	// the submitter doesn't know or omits it. Never NULL: defaults at the DB level.
 	Tier string `gorm:"not null;default:unranked;index"`
 
+	// SourceID marks an Imported event: the Source it came from. nil means a Submission.
+	SourceID *uint
+
 	CreatedByID     uint
 	CreatedBy       User `gorm:"foreignKey:CreatedByID"`
 	LastUpdatedByID uint

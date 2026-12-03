@@ -62,6 +62,8 @@ type Source interface {
 	Key() string
 	RepoURL() string
 	Branch() string
+	// TopicSlugs are the Topics every Event imported from this Source belongs to.
+	TopicSlugs() []string
 	// DataFiles are the only paths read from the clone, relative to its root.
 	DataFiles() []string
 	Parse(files map[string][]byte) ([]RecordResult, error)
