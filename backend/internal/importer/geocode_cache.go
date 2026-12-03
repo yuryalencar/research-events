@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -13,6 +14,7 @@ import (
 type GeocodeStats struct {
 	CacheHits     int `json:"cache_hits"`
 	ProviderCalls int `json:"provider_calls"`
+	NotFound      int `json:"not_found"`
 	Ambiguous     int `json:"ambiguous"`
 	Failures      int `json:"failures"`
 }
@@ -30,7 +32,17 @@ type geocodeCacheRow struct {
 	Longitude float64
 	Precision string
 	Provider  string
+	Status    string
+	CheckedAt time.Time
 }
+
+const (
+	cacheFound    = "found"
+	cacheNotFound = "not_found"
+
+	// notFoundTTL is how long a "not found" answer is trusted. Found answers never expire.
+	notFoundTTL = 30 * 24 * time.Hour
+)
 
 func (geocodeCacheRow) TableName() string { return "geocode_cache" }
 
@@ -47,6 +59,12 @@ func (c cachedGeocoder) Geocode(ctx context.Context, place Place) (Location, err
 	var row geocodeCacheRow
 	err := c.db.WithContext(ctx).Where("place_key = ?", place.Key()).Take(&row).Error
 	switch {
+	case err == nil && row.Status == cacheNotFound && time.Since(row.CheckedAt) > notFoundTTL:
+		// Expired "not found": fall through and ask the provider again.
+	case err == nil && row.Status == cacheNotFound:
+		c.stats.CacheHits++
+		c.stats.NotFound++
+		return Location{}, ErrPlaceNotFound
 	case err == nil:
 		c.stats.CacheHits++
 		return Location{Latitude: row.Latitude, Longitude: row.Longitude,
@@ -66,19 +84,32 @@ func (c cachedGeocoder) Geocode(ctx context.Context, place Place) (Location, err
 		c.stats.Ambiguous++
 		return Location{}, err
 	case errors.Is(err, ErrPlaceNotFound):
-		return Location{}, err
+		c.stats.NotFound++
+		return Location{}, errors.Join(err, c.store(ctx, place, Location{}, cacheNotFound))
 	case err != nil:
 		c.stats.Failures++
 		return Location{}, err
 	}
 
-	// DoNothing on conflict: two runs racing to cache the same place is harmless.
-	if err := c.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&geocodeCacheRow{
+	if err := c.store(ctx, place, loc, cacheFound); err != nil {
+		return loc, err
+	}
+	return loc, nil
+}
+
+// store upserts a cache entry. Upsert (not DoNothing) so a refreshed, expired
+// "not found" row is replaced; two runs racing on the same place stay harmless.
+func (c cachedGeocoder) store(ctx context.Context, place Place, loc Location, status string) error {
+	err := c.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "place_key"}}, UpdateAll: true,
+	}).Create(&geocodeCacheRow{
 		PlaceKey: place.Key(), City: place.City, Region: place.Region, Country: place.Country,
 		Latitude: loc.Latitude, Longitude: loc.Longitude,
 		Precision: loc.Precision.String(), Provider: loc.Provider,
-	}).Error; err != nil {
-		return loc, fmt.Errorf("%w: write: %v", errCacheStore, err)
+		Status: status, CheckedAt: time.Now().UTC(),
+	}).Error
+	if err != nil {
+		return fmt.Errorf("%w: write: %v", errCacheStore, err)
 	}
-	return loc, nil
+	return nil
 }

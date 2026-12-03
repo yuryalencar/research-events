@@ -69,8 +69,8 @@ func (r Report) Text() string {
 	fmt.Fprintf(&b, "Import run #%d (%s, %s) @ commit %s\n", r.RunID, r.Source, r.Mode, r.Commit)
 	fmt.Fprintf(&b, "discovered=%d created=%d held_for_review=%d skipped=%d failed=%d\n",
 		r.Discovered, r.Created, r.HeldForReview, r.Skipped, r.Failed)
-	fmt.Fprintf(&b, "geocoder: cache_hits=%d provider_calls=%d ambiguous=%d failures=%d\n",
-		r.Geocoder.CacheHits, r.Geocoder.ProviderCalls, r.Geocoder.Ambiguous, r.Geocoder.Failures)
+	fmt.Fprintf(&b, "geocoder: cache_hits=%d provider_calls=%d not_found=%d ambiguous=%d failures=%d\n",
+		r.Geocoder.CacheHits, r.Geocoder.ProviderCalls, r.Geocoder.NotFound, r.Geocoder.Ambiguous, r.Geocoder.Failures)
 	for _, rec := range r.Records {
 		fmt.Fprintf(&b, "  - %s: %s", rec.Name, rec.Outcome)
 		if rec.Reason != "" {

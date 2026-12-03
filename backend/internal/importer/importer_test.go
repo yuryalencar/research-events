@@ -502,3 +502,51 @@ func (c cancelOnCall) Geocode(ctx context.Context, p importer.Place) (importer.L
 	c.cancel()
 	return c.inner.Geocode(ctx, p)
 }
+
+func TestRun_NotFoundPlaceIsCachedSoLaterRunsDoNotAskAgain(t *testing.T) {
+	// Decision on #6: "not found" answers are cached too, to respect the provider's usage policy.
+	tx := beginTx(t)
+	calls := 0
+	geo := fakeGeocoder{calls: &calls} // knows nothing: every place is not found
+	repo := newFixtureRepo(t, conference("ICSE", "April 12-18, 2026", "Atlantis, Nowhere"))
+
+	first, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+	require.NoError(t, err)
+	second, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, calls)
+	assert.Equal(t, importer.GeocodeStats{ProviderCalls: 1, NotFound: 1}, first.Geocoder)
+	assert.Equal(t, importer.GeocodeStats{CacheHits: 1, NotFound: 1}, second.Geocoder)
+	assert.Contains(t, second.Records[0].Reason, "not found")
+}
+
+func TestRun_NotFoundCacheEntryExpiresAndIsAskedAgain(t *testing.T) {
+	tx := beginTx(t)
+	calls := 0
+	geo := fakeGeocoder{calls: &calls}
+	repo := newFixtureRepo(t, conference("ICSE", "April 12-18, 2026", "Atlantis, Nowhere"))
+
+	_, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE geocode_cache SET checked_at = NOW() - INTERVAL '31 days'`).Error)
+	_, err = runDry(t, tx, repo, geo, importer.DefaultLimits())
+	require.NoError(t, err)
+
+	assert.Equal(t, 2, calls)
+}
+
+func TestRun_FoundPlaceNeverExpires(t *testing.T) {
+	tx := beginTx(t)
+	calls := 0
+	geo := fakeGeocoder{known: rio.known, calls: &calls}
+	repo := newFixtureRepo(t, conference("ICSE", "April 12-18, 2026", "Rio de Janeiro, Brazil"))
+
+	_, err := runDry(t, tx, repo, geo, importer.DefaultLimits())
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE geocode_cache SET checked_at = NOW() - INTERVAL '400 days'`).Error)
+	_, err = runDry(t, tx, repo, geo, importer.DefaultLimits())
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, calls)
+}
