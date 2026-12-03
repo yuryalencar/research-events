@@ -365,6 +365,7 @@ type eventListItemResponse struct {
 	Status        string             `json:"status"`
 	Tier          string             `json:"tier"`
 	Year          int                `json:"year"`
+	ImportedFrom  *sourceResponse    `json:"imported_from"` // null for Submissions
 	CreatedBy     userResponse       `json:"created_by"`
 	LastUpdatedBy userResponse       `json:"last_updated_by"`
 	Deadlines     []deadlineResponse `json:"deadlines"`
@@ -376,23 +377,24 @@ type eventListItemResponse struct {
 // shape for GET /api/v1/events.
 func toEventListItemResponse(e model.Event) eventListItemResponse {
 	return eventListItemResponse{
-		ID:         e.ID,
-		Name:       e.Name,
-		FullName:   e.FullName,
-		Summary:    e.Summary,
-		Note:       e.Note,
-		Slug:       e.Slug,
-		Country:    e.Country,
-		City:       e.City,
-		Latitude:   e.Latitude,
-		Longitude:  e.Longitude,
-		StartDate:  e.StartDate.Format(dateLayout),
-		EndDate:    e.EndDate.Format(dateLayout),
-		WebsiteURL: e.WebsiteURL,
-		Topics:     toTopicResponses(e.Topics),
-		Status:     string(e.Status),
-		Tier:       e.Tier,
-		Year:       e.Year,
+		ID:           e.ID,
+		Name:         e.Name,
+		FullName:     e.FullName,
+		Summary:      e.Summary,
+		Note:         e.Note,
+		Slug:         e.Slug,
+		Country:      e.Country,
+		City:         e.City,
+		Latitude:     e.Latitude,
+		Longitude:    e.Longitude,
+		StartDate:    e.StartDate.Format(dateLayout),
+		EndDate:      e.EndDate.Format(dateLayout),
+		WebsiteURL:   e.WebsiteURL,
+		Topics:       toTopicResponses(e.Topics),
+		Status:       string(e.Status),
+		Tier:         e.Tier,
+		Year:         e.Year,
+		ImportedFrom: toSourceResponse(e.Source),
 		CreatedBy: userResponse{
 			ID:    e.CreatedBy.ID,
 			Name:  e.CreatedBy.Name,
@@ -407,4 +409,18 @@ func toEventListItemResponse(e model.Event) eventListItemResponse {
 		CreatedAt: e.CreatedAt.Format(time.RFC3339),
 		UpdatedAt: e.UpdatedAt.Format(time.RFC3339),
 	}
+}
+
+// sourceResponse is the imported marker and attribution of an Imported event.
+type sourceResponse struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// toSourceResponse returns nil for a Submission, so the JSON field is null.
+func toSourceResponse(s *model.Source) *sourceResponse {
+	if s == nil {
+		return nil
+	}
+	return &sourceResponse{Name: s.Name, URL: s.URL}
 }

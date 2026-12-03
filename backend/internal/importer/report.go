@@ -10,10 +10,11 @@ import (
 type Outcome string
 
 const (
-	OutcomeCreated Outcome = "created" // in dry run: would be created
-	OutcomeHeld    Outcome = "held_for_review"
-	OutcomeSkipped Outcome = "skipped"
-	OutcomeFailed  Outcome = "failed"
+	OutcomeCreated   Outcome = "created"   // in dry run: would be created
+	OutcomeUnchanged Outcome = "unchanged" // already imported with identical data
+	OutcomeHeld      Outcome = "held_for_review"
+	OutcomeSkipped   Outcome = "skipped"
+	OutcomeFailed    Outcome = "failed"
 )
 
 type RecordReport struct {
@@ -42,6 +43,7 @@ type Report struct {
 	FinishedAt    time.Time      `json:"finished_at"`
 	Discovered    int            `json:"discovered"`
 	Created       int            `json:"created"`
+	Unchanged     int            `json:"unchanged"`
 	HeldForReview int            `json:"held_for_review"`
 	Skipped       int            `json:"skipped"`
 	Failed        int            `json:"failed"`
@@ -54,6 +56,8 @@ func (r *Report) add(rec RecordReport) {
 	switch rec.Outcome {
 	case OutcomeCreated:
 		r.Created++
+	case OutcomeUnchanged:
+		r.Unchanged++
 	case OutcomeHeld:
 		r.HeldForReview++
 	case OutcomeSkipped:
@@ -67,8 +71,8 @@ func (r *Report) add(rec RecordReport) {
 func (r Report) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Import run #%d (%s, %s) @ commit %s\n", r.RunID, r.Source, r.Mode, r.Commit)
-	fmt.Fprintf(&b, "discovered=%d created=%d held_for_review=%d skipped=%d failed=%d\n",
-		r.Discovered, r.Created, r.HeldForReview, r.Skipped, r.Failed)
+	fmt.Fprintf(&b, "discovered=%d created=%d unchanged=%d held_for_review=%d skipped=%d failed=%d\n",
+		r.Discovered, r.Created, r.Unchanged, r.HeldForReview, r.Skipped, r.Failed)
 	fmt.Fprintf(&b, "geocoder: cache_hits=%d provider_calls=%d not_found=%d ambiguous=%d failures=%d\n",
 		r.Geocoder.CacheHits, r.Geocoder.ProviderCalls, r.Geocoder.NotFound, r.Geocoder.Ambiguous, r.Geocoder.Failures)
 	for _, rec := range r.Records {

@@ -698,3 +698,87 @@ func TestRun_DryRun_StillWritesNoEvents(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before, count(t, tx, "events"))
 }
+
+// --- Re-running without duplicates (#7) ---
+
+func TestRun_Apply_SecondRunCreatesNothingAndReportsUnchanged(t *testing.T) {
+	// A conference already imported with identical data is recognised by its slug and left alone.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 1, report.Unchanged)
+	assert.Len(t, loadEvents(t, tx, "ICSE"), 1)
+	var audits int64
+	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'event' AND entity_id = ?`, loadEvents(t, tx, "ICSE")[0].ID).Scan(&audits).Error)
+	assert.EqualValues(t, 1, audits, "no second audit entry")
+}
+
+func TestRun_Apply_ExistingEventWithDifferentDataIsKeptAndReported(t *testing.T) {
+	// Upstream changed (or an admin edited the Event): never overwrite, never duplicate, say so.
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+
+	changed := strings.Replace(cleanConference, "Abstract due a week earlier", "Abstract due two weeks earlier", 1)
+	report, err := runApply(t, tx, newFixtureRepo(t, changed), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 1, report.Skipped)
+	require.Len(t, report.Records, 1)
+	assert.Contains(t, report.Records[0].Reason, "differs")
+	rows := loadEvents(t, tx, "ICSE")
+	require.Len(t, rows, 1)
+	assert.Equal(t, "Abstract due a week earlier", rows[0].Note)
+}
+
+func TestRun_Apply_SuffixedSlugEventsAreRecognisedOnRerun(t *testing.T) {
+	tx := beginTx(t)
+	twin := strings.Replace(conference("ICSE", "April 12-18, 2026", "Rio de Janeiro, Brazil"), "https://example.org/icse", "https://example.org/other-icse", 1)
+	repo := newFixtureRepo(t, cleanConference+twin)
+
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 2, report.Unchanged)
+	assert.Len(t, loadEvents(t, tx, "ICSE"), 2)
+}
+
+func TestRun_Apply_SubmissionWithSameSlugIsNotMistakenForTheImportedEvent(t *testing.T) {
+	// A public Submission holding the slug is a different Event: the import gets a suffix, then is recognised.
+	tx := beginTx(t)
+	require.NoError(t, tx.Exec(`INSERT INTO users (name, email) VALUES ('s', 's@example.com')`).Error)
+	require.NoError(t, tx.Exec(`INSERT INTO events (name, slug, country, city, latitude, longitude, start_date, end_date, website_url, status, year, created_by_id, last_updated_by_id)
+		SELECT 'ICSE', 'icse-2026', 'Brazil', 'Rio', 0, 0, NOW(), NOW(), 'https://x.org', 'pending', 2026, id, id FROM users WHERE email = 's@example.com'`).Error)
+	repo := newFixtureRepo(t, cleanConference)
+
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Unchanged)
+	assert.Len(t, loadEvents(t, tx, "ICSE"), 2)
+}
+
+func TestRun_DryRun_ReportsAlreadyImportedConferencesAsUnchanged(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+
+	report, err := runDry(t, tx, repo, rio, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 1, report.Unchanged)
+}

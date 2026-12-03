@@ -281,6 +281,7 @@ func preloadEventAssociations(db *gorm.DB) *gorm.DB {
 		Preload("CreatedBy").
 		Preload("LastUpdatedBy").
 		Preload("Topics").
+		Preload("Source").
 		Preload("Deadlines", "is_active = ? OR superseded_by_id IS NOT NULL", true)
 }
 

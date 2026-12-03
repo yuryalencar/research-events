@@ -985,3 +985,33 @@ func topicIDBySlug(t *testing.T, tx *gorm.DB, slug string) uint {
 	require.NoError(t, tx.Where("slug = ?", slug).First(&topic).Error)
 	return topic.ID
 }
+
+func TestEventRepository_ListEvents_PreloadsSourceOfImportedEvents(t *testing.T) {
+	// Issue #7: the list carries the Source so the API can show the imported marker and attribution.
+	tx, rollback := beginTx(t)
+	defer rollback()
+
+	user := mustCreateUser(t, tx, "importer@example.com")
+	var sourceID uint
+	require.NoError(t, tx.Raw(`SELECT id FROM sources WHERE key = 'se-deadlines'`).Scan(&sourceID).Error)
+
+	imported := baseListEvent("IMPORTED", user.ID)
+	imported.SourceID = &sourceID
+	require.NoError(t, tx.Create(&imported).Error)
+	submitted := baseListEvent("SUBMITTED", user.ID)
+	require.NoError(t, tx.Create(&submitted).Error)
+
+	got, _, err := repository.NewEventRepository(tx).ListEvents(context.Background(), repository.ListEventsFilter{
+		Status: model.EventStatusApproved, PaginationOff: true,
+	})
+
+	require.NoError(t, err)
+	bySlug := map[string]model.Event{}
+	for _, e := range got {
+		bySlug[e.Slug] = e
+	}
+	require.NotNil(t, bySlug["IMPORTED"].Source)
+	assert.Equal(t, "se-deadlines", bySlug["IMPORTED"].Source.Name)
+	assert.NotEmpty(t, bySlug["IMPORTED"].Source.URL)
+	assert.Nil(t, bySlug["SUBMITTED"].Source)
+}

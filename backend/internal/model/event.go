@@ -19,6 +19,9 @@ const (
 	EventStatusRejected EventStatus = "rejected"
 )
 
+// EventTierUnranked is the Tier of an Event whose CORE ranking is unknown.
+const EventTierUnranked = "unranked"
+
 // Event represents a research conference or event submitted for review.
 //
 // Latitude/Longitude are set directly by the submitter via the Leaflet map picker —
@@ -49,6 +52,7 @@ type Event struct {
 
 	// SourceID marks an Imported event: the Source it came from. nil means a Submission.
 	SourceID *uint
+	Source   *Source `gorm:"foreignKey:SourceID"`
 
 	CreatedByID     uint
 	CreatedBy       User `gorm:"foreignKey:CreatedByID"`
@@ -62,4 +66,13 @@ type Event struct {
 	// Deadlines is a has-many association — GORM auto-populates EventID and
 	// inserts these rows in the same Create call when set on a new Event.
 	Deadlines []Deadline `gorm:"foreignKey:EventID"`
+}
+
+// Source is an external dataset Imported events are read from (see GLOSSARY.md).
+// Name and URL are the attribution shown with an Imported event ("Data from <Name>").
+type Source struct {
+	ID   uint
+	Key  string
+	Name string
+	URL  string
 }

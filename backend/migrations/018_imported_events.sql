@@ -29,7 +29,6 @@ WHERE key = 'se-deadlines';
 ALTER TABLE events DROP COLUMN source_id;
 ALTER TABLE sources DROP COLUMN system_user_id;
 ALTER TABLE sources DROP COLUMN url;
--- Audit rows reference the user, so they go first (rolling back discards import audit history).
-DELETE FROM audit_logs WHERE changed_by_id IN (SELECT id FROM users WHERE email = 'importer+se-deadlines@system.invalid');
-DELETE FROM users WHERE email = 'importer+se-deadlines@system.invalid';
+-- The importer system user stays: audit rows and Events reference it, and a
+-- re-run of Up reuses it (ON CONFLICT DO NOTHING above).
 -- +goose StatementEnd

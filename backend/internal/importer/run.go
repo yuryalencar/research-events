@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"github.com/yuryalencar/research-events/internal/model"
 )
 
 // Run is the single entry point for an import: Source and Geocoder are injected,
@@ -63,25 +65,18 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 
 	report.Discovered = len(results)
 	geo := cachedGeocoder{db: db, provider: deps.Geocoder, stats: &report.Geocoder}
-	var src sourceRow
-	if opts.Mode == ModeApply {
-		if src, err = loadSource(ctx, db, deps.Source.Key()); err != nil {
-			return err
-		}
+	src, err := loadSource(ctx, db, deps.Source.Key())
+	if err != nil {
+		return err
 	}
 	for _, res := range results {
 		rec, cand, err := classify(ctx, geo, res)
 		if err != nil {
 			return err // whole-run failure: cancellation or our own cache database
 		}
-		if opts.Mode == ModeApply && cand != nil {
-			// Each record gets its own transaction: one bad insert must not undo
-			// the events already created, nor stop the rest of the run.
-			if err := createEvent(ctx, db, src, deps.Source.TopicSlugs(), *cand); err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				rec.Outcome, rec.Reason = OutcomeFailed, fmt.Sprintf("could not create event: %v", err)
+		if cand != nil {
+			if err := settle(ctx, db, src, deps.Source.TopicSlugs(), opts.Mode, *cand, &rec); err != nil {
+				return err
 			}
 		}
 		report.add(rec)
@@ -195,6 +190,34 @@ func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error) er
 		status, report.Commit, msg, string(payload), report.FinishedAt, report.RunID).Error
 	if err != nil {
 		return fmt.Errorf("finish import run: %w", err)
+	}
+	return nil
+}
+
+// settle applies the duplicate check to a clean record and, in apply mode,
+// creates the Event when it is new. It adjusts rec's outcome:
+// unchanged (already imported, same data), skipped (already imported, data
+// differs: the existing Event is kept), or failed (the insert failed).
+// Only a cancelled context is returned as an error.
+func settle(ctx context.Context, db *gorm.DB, src sourceRow, topics []string, mode Mode, c candidate, rec *RecordReport) error {
+	var existing *model.Event
+	var err error
+	if mode == ModeApply {
+		// Each record gets its own transaction: one bad insert must not undo
+		// the events already created, nor stop the rest of the run.
+		existing, err = createEvent(ctx, db, src, topics, c)
+	} else {
+		existing, err = findImported(ctx, db, src, c)
+	}
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		rec.Outcome, rec.Reason = OutcomeFailed, fmt.Sprintf("could not create event: %v", err)
+	case existing != nil && sameData(*existing, c):
+		rec.Outcome, rec.Reason = OutcomeUnchanged, "already imported with the same data"
+	case existing != nil:
+		rec.Outcome, rec.Reason = OutcomeSkipped, "already imported and its data differs from the source (existing event kept)"
 	}
 	return nil
 }
