@@ -930,11 +930,13 @@ func TestRun_Apply_GivesEventsTheTopicsDeclaredByADifferentSourceWithoutSchemaCh
 }
 
 func TestRun_Apply_DoesNotStoreUpstreamTagsAsTopics(t *testing.T) {
-	// cleanConference is tagged CO (Conference): that is a venue kind, never a Topic.
+	// Upstream tags (venue kind CO plus subject-like SE and AI) are never Topics:
+	// the Event gets exactly the Source's declared Topic, not one per tag.
 	tx := beginTx(t)
+	tagged := strings.Replace(cleanConference, "tags: [CO]", "tags: [CO, SE, AI]", 1)
 	topicsBefore := count(t, tx, "topics")
 
-	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	_, err := runApply(t, tx, newFixtureRepo(t, tagged), rio)
 
 	require.NoError(t, err)
 	assert.Equal(t, topicsBefore, count(t, tx, "topics"))
@@ -948,7 +950,7 @@ func TestRun_ReportsAndDoesNotCreateADeclaredTopicThatDoesNotExist(t *testing.T)
 			topicsBefore, eventsBefore := count(t, tx, "topics"), count(t, tx, "events")
 			src := topicSource{
 				SEDeadlines: importer.NewSEDeadlines(newFixtureRepo(t, cleanConference), "main"),
-				slugs:       []string{"no-such-topic"},
+				slugs:       []string{"software-engineering", "no-such-topic"}, // one valid, one missing
 			}
 
 			_, err := importer.Run(context.Background(), tx, importer.Deps{Source: src, Geocoder: rio},
