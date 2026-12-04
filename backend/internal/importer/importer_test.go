@@ -894,3 +894,70 @@ func TestRun_Apply_SecondRunAfterRejectionStillAllowsADifferentConferenceWithThe
 	assert.Equal(t, 1, report.Created)
 	assert.Len(t, loadEvents(t, tx, "ICSE"), 2)
 }
+
+// --- Topics declared by the Source (#8) ---
+
+// topicSource is an se-deadlines clone that declares other Topics, standing in
+// for a future Source. Embedding reuses the parser; only TopicSlugs differs.
+type topicSource struct {
+	importer.SEDeadlines
+	slugs []string
+}
+
+func (s topicSource) TopicSlugs() []string { return s.slugs }
+
+func eventTopicSlugs(t *testing.T, tx *gorm.DB, name string) []string {
+	t.Helper()
+	var slugs []string
+	require.NoError(t, tx.Raw(`SELECT t.slug FROM events e JOIN event_topics et ON et.event_id = e.id
+		JOIN topics t ON t.id = et.topic_id WHERE e.name = ? ORDER BY t.slug`, name).Scan(&slugs).Error)
+	return slugs
+}
+
+func TestRun_Apply_GivesEventsTheTopicsDeclaredByADifferentSourceWithoutSchemaChange(t *testing.T) {
+	tx := beginTx(t)
+	src := topicSource{
+		SEDeadlines: importer.NewSEDeadlines(newFixtureRepo(t, cleanConference), "main"),
+		slugs:       []string{"computer-science", "software-engineering"},
+	}
+
+	report, err := importer.Run(context.Background(), tx, importer.Deps{Source: src, Geocoder: rio},
+		importer.Options{Mode: importer.ModeApply, Limits: importer.DefaultLimits()})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Created)
+	assert.Equal(t, []string{"computer-science", "software-engineering"}, eventTopicSlugs(t, tx, "ICSE"))
+}
+
+func TestRun_Apply_DoesNotStoreUpstreamTagsAsTopics(t *testing.T) {
+	// cleanConference is tagged CO (Conference): that is a venue kind, never a Topic.
+	tx := beginTx(t)
+	topicsBefore := count(t, tx, "topics")
+
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, topicsBefore, count(t, tx, "topics"))
+	assert.Equal(t, []string{"software-engineering"}, eventTopicSlugs(t, tx, "ICSE"))
+}
+
+func TestRun_ReportsAndDoesNotCreateADeclaredTopicThatDoesNotExist(t *testing.T) {
+	for _, mode := range []importer.Mode{importer.ModeDryRun, importer.ModeApply} {
+		t.Run(string(mode), func(t *testing.T) {
+			tx := beginTx(t)
+			topicsBefore, eventsBefore := count(t, tx, "topics"), count(t, tx, "events")
+			src := topicSource{
+				SEDeadlines: importer.NewSEDeadlines(newFixtureRepo(t, cleanConference), "main"),
+				slugs:       []string{"no-such-topic"},
+			}
+
+			_, err := importer.Run(context.Background(), tx, importer.Deps{Source: src, Geocoder: rio},
+				importer.Options{Mode: mode, Limits: importer.DefaultLimits()})
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "no-such-topic")
+			assert.Equal(t, topicsBefore, count(t, tx, "topics"))
+			assert.Equal(t, eventsBefore, count(t, tx, "events"))
+		})
+	}
+}
