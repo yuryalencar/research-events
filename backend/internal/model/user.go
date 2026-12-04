@@ -39,14 +39,14 @@ type User struct {
 	// Stateful JWT — only one valid token pair per user at a time.
 	// AccessTokenJTI stores the jti claim of the current valid access token.
 	// Comparing the incoming JWT's jti against this value is how we detect revoked tokens.
-	AccessTokenJTI        *string    `gorm:"column:access_token_jti"`
+	AccessTokenJTI        *string `gorm:"column:access_token_jti"`
 	AccessTokenExpiresAt  *time.Time
-	RefreshTokenHash      *string    // SHA-256 hex of the current refresh token
+	RefreshTokenHash      *string // SHA-256 hex of the current refresh token
 	RefreshTokenExpiresAt *time.Time
 
 	// Account lockout — set after 5 consecutive failed login attempts.
 	// LockedAt is nil when the account is active; set to the lock time when locked.
 	// Only another admin can clear it via PATCH /api/v1/admin/users/:id/unlock.
-	FailedLoginAttempts int        `gorm:"not null;default:0"`
+	FailedLoginAttempts int `gorm:"not null;default:0"`
 	LockedAt            *time.Time
 }
