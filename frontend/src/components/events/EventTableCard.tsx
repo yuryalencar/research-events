@@ -7,7 +7,7 @@ import { useTranslations, useLocale } from "next-intl"
 import { useRouter } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
-import { formatDateRange, getTierBadgeLabel } from "@/lib/events"
+import { formatDateRange, getTierBadgeLabel, isImportedEvent } from "@/lib/events"
 import type { DeadlineResponse, EventListItem } from "@/types/api"
 
 // --- Types & Props ---
@@ -69,7 +69,7 @@ function EventTableCard({ event }: EventTableCardProps): JSX.Element {
               </Badge>
             ))}
             {tierLabel !== null && <Badge>{tierLabel}</Badge>}
-            {event.imported_from !== null && <Badge variant="outline">{tDetail("imported")}</Badge>}
+            {isImportedEvent(event) && <Badge variant="outline">{tDetail("imported")}</Badge>}
           </div>
 
           {/* Next deadline summary */}

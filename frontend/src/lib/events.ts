@@ -1,4 +1,4 @@
-import type { EventListItem, EventTier } from "@/types/api"
+import type { EventListItem, EventTier, ImportedFrom } from "@/types/api"
 
 // --- Constants ---
 
@@ -25,6 +25,13 @@ function getTierBadgeLabel(tier: EventTier): EventTier | null {
 // "Updated by" line in addition to "Added by".
 function shouldShowUpdatedBy(event: EventListItem): boolean {
   return event.last_updated_by.id !== event.created_by.id
+}
+
+// isImportedEvent is the single definition of "this event came from a Source
+// rather than a public Submission". As a type guard it also narrows
+// `imported_from` to non-null for the caller, so attribution can be read safely.
+function isImportedEvent(event: EventListItem): event is EventListItem & { imported_from: ImportedFrom } {
+  return event.imported_from !== null
 }
 
 // isEventPast returns true when an event's end date has already passed,
@@ -89,6 +96,7 @@ function formatDateRange(startDate: string, endDate: string, locale: string): st
 export {
   getTierBadgeLabel,
   shouldShowUpdatedBy,
+  isImportedEvent,
   getPinColor,
   isEventPast,
   formatDateRange,

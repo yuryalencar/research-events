@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl"
 import { PencilIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { getTierBadgeLabel, shouldShowUpdatedBy, formatDateRange } from "@/lib/events"
+import { getTierBadgeLabel, isImportedEvent, shouldShowUpdatedBy, formatDateRange } from "@/lib/events"
 import type { EventListItem } from "@/types/api"
 
 // --- Types & Props ---
@@ -111,7 +111,7 @@ function EventDetailContent({ event, onManageDeadlines }: EventDetailContentProp
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>{t("addedBy", { name: event.created_by.name })}</p>
         {showUpdatedBy && <p>{t("updatedBy", { name: event.last_updated_by.name })}</p>}
-        {event.imported_from !== null && (
+        {isImportedEvent(event) && (
           <p className="flex flex-wrap items-center gap-1.5">
             <Badge variant="outline">{t("imported")}</Badge>
             <a

@@ -857,18 +857,26 @@ func TestRun_Apply_ReportsAdminEditedTopicsAsDifferentInsteadOfUnchanged(t *test
 	assert.Equal(t, 1, report.Skipped)
 }
 
-func TestRun_Apply_RecordIsFailedNotCreatedWhenTheSourceTopicIsRetired(t *testing.T) {
-	// A systemic problem (the Source's Topic is unavailable) is reported per record and nothing is half-created.
-	tx := beginTx(t)
-	require.NoError(t, tx.Exec(`UPDATE topics SET retired_at = NOW() WHERE slug = 'software-engineering'`).Error)
-	before := count(t, tx, "events")
+func TestRun_AbortsBeforeReadingRecordsWhenTheSourceTopicIsRetired(t *testing.T) {
+	// A systemic problem (the Source's Topic is unavailable) is one clear run error,
+	// not one failed line per conference. This holds for a dry run too.
+	for _, mode := range []importer.Mode{importer.ModeDryRun, importer.ModeApply} {
+		t.Run(string(mode), func(t *testing.T) {
+			tx := beginTx(t)
+			require.NoError(t, tx.Exec(`UPDATE topics SET retired_at = NOW() WHERE slug = 'software-engineering'`).Error)
+			before := count(t, tx, "events")
 
-	report, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+			report, err := importer.Run(context.Background(), tx, importer.Deps{
+				Source:   importer.NewSEDeadlines(newFixtureRepo(t, cleanConference), "main"),
+				Geocoder: rio,
+			}, importer.Options{Mode: mode, Limits: importer.DefaultLimits()})
 
-	require.NoError(t, err)
-	assert.Equal(t, 1, report.Failed)
-	assert.Equal(t, 0, report.Created)
-	assert.Equal(t, before, count(t, tx, "events"))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "software-engineering")
+			assert.Equal(t, 0, report.Created+report.Failed)
+			assert.Equal(t, before, count(t, tx, "events"))
+		})
+	}
 }
 
 func TestRun_Apply_SecondRunAfterRejectionStillAllowsADifferentConferenceWithTheSameName(t *testing.T) {

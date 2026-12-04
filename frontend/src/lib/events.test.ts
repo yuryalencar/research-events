@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest"
 import {
   getTierBadgeLabel,
   shouldShowUpdatedBy,
+  isImportedEvent,
   getPinColor,
   isEventPast,
   formatDateRange,
@@ -153,5 +154,20 @@ describe("getPinColor", () => {
 
   it("returns the selected color for a past event that is currently selected", () => {
     expect(getPinColor(1, "2026-01-01", 1, now)).toBe(PIN_COLOR_SELECTED)
+  })
+})
+
+describe("isImportedEvent", () => {
+  it("is false for a public submission", () => {
+    expect(isImportedEvent({ ...baseEvent, imported_from: null })).toBe(false)
+  })
+
+  it("is true, and narrows imported_from, for an imported event", () => {
+    const event: EventListItem = { ...baseEvent, imported_from: { name: "se-deadlines", url: "https://se-deadlines.github.io/" } }
+
+    expect(isImportedEvent(event)).toBe(true)
+    if (isImportedEvent(event)) {
+      expect(event.imported_from.name).toBe("se-deadlines")
+    }
   })
 })

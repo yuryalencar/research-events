@@ -69,13 +69,17 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 	if err != nil {
 		return err
 	}
+	run := runContext{src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode}
+	if _, err := loadTopics(ctx, db, run.topics); err != nil {
+		return err // systemic: abort once instead of failing every record
+	}
 	for _, res := range results {
 		rec, cand, err := classify(ctx, geo, res)
 		if err != nil {
 			return err // whole-run failure: cancellation or our own cache database
 		}
 		if cand != nil {
-			if err := settle(ctx, db, src, deps.Source.TopicSlugs(), opts.Mode, *cand, &rec); err != nil {
+			if err := settle(ctx, db, run, *cand, &rec); err != nil {
 				return err
 			}
 		}
@@ -199,15 +203,19 @@ func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error) er
 // unchanged (already imported, same data), skipped (already imported, data
 // differs: the existing Event is kept), or failed (the insert failed).
 // Only a cancelled context is returned as an error.
-func settle(ctx context.Context, db *gorm.DB, src sourceRow, topics []string, mode Mode, c candidate, rec *RecordReport) error {
+func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *RecordReport) error {
 	var existing *model.Event
 	var err error
-	if mode == ModeApply {
+	if run.mode == ModeApply {
 		// Each record gets its own transaction: one bad insert must not undo
 		// the events already created, nor stop the rest of the run.
-		existing, err = createEvent(ctx, db, src, topics, c)
+		var p placement
+		p, err = createEvent(ctx, db, run, c)
+		if !p.created {
+			existing = p.event
+		}
 	} else {
-		existing, err = findImported(ctx, db, src, c)
+		existing, err = findImported(ctx, db, run.src, c)
 	}
 	switch {
 	case ctx.Err() != nil:
@@ -216,7 +224,7 @@ func settle(ctx context.Context, db *gorm.DB, src sourceRow, topics []string, mo
 		rec.Outcome, rec.Reason = OutcomeFailed, fmt.Sprintf("could not create event: %v", err)
 	case existing != nil && isRemoved(*existing):
 		rec.Outcome, rec.Reason = OutcomeSkipped, "previously imported, then rejected or removed by an admin (not re-created)"
-	case existing != nil && sameData(*existing, c, topics):
+	case existing != nil && sameData(*existing, c, run.topics):
 		rec.Outcome, rec.Reason = OutcomeUnchanged, "already imported with the same data"
 	case existing != nil:
 		rec.Outcome, rec.Reason = OutcomeSkipped, "already imported and its data differs from the source (existing event kept)"

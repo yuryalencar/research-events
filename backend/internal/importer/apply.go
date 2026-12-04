@@ -51,25 +51,23 @@ func loadSource(ctx context.Context, db *gorm.DB, key string) (sourceRow, error)
 // entry in a single transaction. Approval without review is the ADR 0001
 // exception: it applies only here, never to public Submissions.
 //
-// If the conference was already imported it creates nothing and returns the
-// existing Event instead, so re-running an import never duplicates.
-func createEvent(ctx context.Context, db *gorm.DB, src sourceRow, topicSlugs []string, c candidate) (*model.Event, error) {
-	var existing *model.Event
+// If the conference was already imported it creates nothing and reports that
+// outcome with the existing Event, so re-running an import never duplicates.
+func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) (placement, error) {
+	src := run.src
+	var result placement
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		slug, found, err := resolvePlacement(ctx, tx, src, c.Record)
 		if err != nil {
 			return err
 		}
 		if found != nil {
-			existing = found
+			result = placement{event: found}
 			return nil
 		}
-		var topics []model.Topic
-		if err := tx.Where("slug IN ? AND retired_at IS NULL", topicSlugs).Find(&topics).Error; err != nil {
+		topics, err := loadTopics(ctx, tx, run.topics)
+		if err != nil {
 			return err
-		}
-		if len(topics) != len(topicSlugs) {
-			return fmt.Errorf("source topics %v not all available", topicSlugs)
 		}
 
 		event := model.Event{
@@ -96,6 +94,7 @@ func createEvent(ctx context.Context, db *gorm.DB, src sourceRow, topicSlugs []s
 		if err := tx.Omit("Topics.*").Create(&event).Error; err != nil {
 			return err
 		}
+		result = placement{event: &event, created: true}
 		return tx.Create(&model.AuditLog{
 			EntityType:  model.AuditEntityEvent,
 			EntityID:    event.ID,
@@ -103,7 +102,36 @@ func createEvent(ctx context.Context, db *gorm.DB, src sourceRow, topicSlugs []s
 			ChangedByID: src.SystemUserID,
 		}).Error
 	})
-	return existing, err
+	return result, err
+}
+
+// placement is what createEvent did with a candidate: it either created a new
+// Event (created) or found the conference already imported (event, created=false).
+type placement struct {
+	event   *model.Event
+	created bool
+}
+
+// runContext is what stays fixed for a whole run: the Source row, its Topic
+// slugs and the mode. Bundling them keeps settle and createEvent signatures short.
+type runContext struct {
+	src    sourceRow
+	topics []string
+	mode   Mode
+}
+
+// loadTopics returns the Source's Topics, or an error naming the slugs when any
+// is missing or retired. Run calls it once up front so a systemic problem aborts
+// the run with one clear error, and createEvent calls it again inside its transaction.
+func loadTopics(ctx context.Context, db *gorm.DB, slugs []string) ([]model.Topic, error) {
+	var topics []model.Topic
+	if err := db.WithContext(ctx).Where("slug IN ? AND retired_at IS NULL", slugs).Find(&topics).Error; err != nil {
+		return nil, err
+	}
+	if len(topics) != len(slugs) {
+		return nil, fmt.Errorf("source topics %v are not all available (missing or retired)", slugs)
+	}
+	return topics, nil
 }
 
 // findImported returns the Event this candidate was already imported as, or nil.
