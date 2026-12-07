@@ -963,3 +963,146 @@ func TestRun_ReportsAndDoesNotCreateADeclaredTopicThatDoesNotExist(t *testing.T)
 		})
 	}
 }
+
+// --- Deadlines (#9) ---
+
+// withDeadlines is a clean conference whose deadline list is given verbatim.
+func withDeadlines(list string) string {
+	return fmt.Sprintf(`
+- name: ICSE
+  description: International Conference on Software Engineering
+  year: 2026
+  link: https://conf.researchr.org/home/icse-2026
+  date: April 12-18, 2026
+  place: Rio de Janeiro, Brazil
+  tags: [CO]
+  deadline: %s
+`, list)
+}
+
+type deadlineRow struct {
+	ID          uint
+	Type        string
+	Description string
+	Date        string
+	Time        *string
+	Timezone    *string
+	IsActive    bool
+	CreatedBy   uint
+}
+
+func loadDeadlines(t *testing.T, tx *gorm.DB, eventName string) []deadlineRow {
+	t.Helper()
+	var rows []deadlineRow
+	require.NoError(t, tx.Raw(`SELECT d.id, d.type, d.description, to_char(d.date, 'YYYY-MM-DD') AS date, d.time, d.timezone,
+		d.is_active, d.created_by_id AS created_by
+		FROM deadlines d JOIN events e ON e.id = d.event_id WHERE e.name = ? ORDER BY d.id`, eventName).Scan(&rows).Error)
+	return rows
+}
+
+func TestRun_Apply_SplitsDeadlineIntoDateTimeAndAoEAsAPaperDeadline(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+
+	_, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	rows := loadDeadlines(t, tx, "ICSE")
+	require.Len(t, rows, 1)
+	assert.Equal(t, "2025-07-18", rows[0].Date)
+	require.NotNil(t, rows[0].Time)
+	assert.Equal(t, "23:59", *rows[0].Time)
+	require.NotNil(t, rows[0].Timezone)
+	assert.Equal(t, "AoE", *rows[0].Timezone)
+	assert.Equal(t, "paper", rows[0].Type)
+	assert.Equal(t, "Submission deadline", rows[0].Description)
+	assert.True(t, rows[0].IsActive)
+}
+
+func TestRun_Apply_ImportsMultipleDeadlinesInSourceOrder(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, withDeadlines(`["2025-09-01 12:00", "2025-07-18 23:59"]`))
+
+	_, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	rows := loadDeadlines(t, tx, "ICSE")
+	require.Len(t, rows, 2)
+	assert.Equal(t, "2025-09-01", rows[0].Date)
+	assert.Equal(t, "2025-07-18", rows[1].Date)
+	assert.Equal(t, "paper", rows[1].Type)
+}
+
+func TestRun_Apply_AttributesEachDeadlineAndWritesAnAuditEntryForIt(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, withDeadlines(`["2025-09-01 12:00", "2025-07-18 23:59"]`))
+
+	_, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	rows := loadDeadlines(t, tx, "ICSE")
+	require.Len(t, rows, 2)
+	var sysUser uint
+	require.NoError(t, tx.Raw(`SELECT system_user_id FROM sources WHERE key = 'se-deadlines'`).Scan(&sysUser).Error)
+	for _, d := range rows {
+		assert.Equal(t, sysUser, d.CreatedBy)
+		var audits []struct {
+			Action      string
+			ChangedByID uint
+		}
+		require.NoError(t, tx.Raw(`SELECT action, changed_by_id FROM audit_logs WHERE entity_type = 'deadline' AND entity_id = ?`, d.ID).Scan(&audits).Error)
+		require.Len(t, audits, 1)
+		assert.Equal(t, "deadline_added", audits[0].Action)
+		assert.Equal(t, sysUser, audits[0].ChangedByID)
+	}
+}
+
+func TestRun_HoldsConferenceWhoseDeadlineIsTBAOrRollingWithAReasonAndInventsNothing(t *testing.T) {
+	for name, list := range map[string]string{
+		"tba":              `["TBA"]`,
+		"rolling":          `["Rolling"]`,
+		"rolling template": `["rolling, monthly"]`,
+		"valid plus tba":   `["2025-07-18 23:59", "TBA"]`,
+		"unparseable":      `["next Tuesday"]`,
+		"impossible date":  `["2025-02-31 23:59"]`,
+		"no time":          `["2025-07-18"]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			tx := beginTx(t)
+			repo := newFixtureRepo(t, withDeadlines(list))
+			deadlines := count(t, tx, "deadlines")
+
+			report, err := runApply(t, tx, repo, rio)
+
+			require.NoError(t, err)
+			assert.Equal(t, 1, report.HeldForReview)
+			assert.Equal(t, 0, report.Created)
+			assert.Contains(t, report.Records[0].Reason, "deadline")
+			assert.Equal(t, deadlines, count(t, tx, "deadlines"))
+			assert.Empty(t, loadEvents(t, tx, "ICSE"))
+		})
+	}
+}
+
+func TestRun_HoldsConferenceWithAnEmptyDeadlineList(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, withDeadlines(`[]`))
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.HeldForReview)
+	assert.Contains(t, report.Records[0].Reason, "no deadline")
+}
+
+func TestRun_Apply_RerunDoesNotDuplicateDeadlines(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+
+	_, err = runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Len(t, loadDeadlines(t, tx, "ICSE"), 1)
+}
