@@ -15,28 +15,28 @@ const (
 	deadlineDateLayout  = "2006-01-02"
 )
 
-// ParsedDeadline is one usable upstream deadline, already split into the
+// parsedDeadline is one usable upstream deadline, already split into the
 // parts a Deadline stores.
-type ParsedDeadline struct {
+type parsedDeadline struct {
 	Date     time.Time // midnight UTC of the calendar day
 	Time     string    // "HH:MM"
 	Timezone string
 }
 
 // Label renders the deadline the way the report shows it.
-func (d ParsedDeadline) Label() string {
+func (d parsedDeadline) label() string {
 	return fmt.Sprintf("%s %s %s", d.Date.Format(deadlineDateLayout), d.Time, d.Timezone)
 }
 
-// ParseDeadlines turns the Source's raw deadline entries into ParsedDeadlines,
+// parseDeadlines turns the Source's raw deadline entries into parsedDeadlines,
 // keeping source order. Every entry that cannot be used adds a reason; such
 // entries are never guessed or dropped silently, so the caller holds the whole
 // record for review when any reason comes back.
-func ParseDeadlines(raw []string) ([]ParsedDeadline, []string) {
+func parseDeadlines(raw []string) ([]parsedDeadline, []string) {
 	if len(raw) == 0 {
 		return nil, []string{"no deadline"}
 	}
-	parsed := make([]ParsedDeadline, 0, len(raw))
+	parsed := make([]parsedDeadline, 0, len(raw))
 	var reasons []string
 	for _, entry := range raw {
 		entry = strings.TrimSpace(entry)
@@ -52,7 +52,7 @@ func ParseDeadlines(raw []string) ([]ParsedDeadline, []string) {
 				reasons = append(reasons, fmt.Sprintf("deadline %q is not YYYY-MM-DD HH:MM", entry))
 				continue
 			}
-			parsed = append(parsed, ParsedDeadline{
+			parsed = append(parsed, parsedDeadline{
 				Date:     time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC),
 				Time:     t.Format("15:04"),
 				Timezone: deadlineTimezone,

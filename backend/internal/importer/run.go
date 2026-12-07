@@ -89,7 +89,7 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 }
 
 // classify decides what would happen to one row. A row is clean only when its
-// website is a valid URL, it has valid deadlines only, its dates parse without guessing
+// website is a valid URL, it has at least one deadline and every entry usable, its dates parse without guessing
 // and match the source year, and its location resolves to city level or better
 // (ADR 0001). Every failed check adds a reason; nothing is ever guessed.
 func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport, *candidate, error) {
@@ -107,10 +107,10 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 	if !validHTTPURL(rec.WebsiteURL) {
 		reasons = append(reasons, "invalid website URL")
 	}
-	deadlines, deadlineReasons := ParseDeadlines(rec.Deadlines)
+	deadlines, deadlineReasons := parseDeadlines(rec.Deadlines)
 	reasons = append(reasons, deadlineReasons...)
 	for _, d := range deadlines {
-		out.Deadlines = append(out.Deadlines, d.Label())
+		out.Deadlines = append(out.Deadlines, d.label())
 	}
 
 	date := ParseEventDate(rec.Date, rec.Year)

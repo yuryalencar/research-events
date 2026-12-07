@@ -22,7 +22,7 @@ type candidate struct {
 	Place     Place
 	Date      EventDate
 	Location  Location
-	Deadlines []ParsedDeadline
+	Deadlines []parsedDeadline
 }
 
 // sourceRow is the Source's database row: its key and the audit actor.
@@ -111,7 +111,7 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 
 // createDeadlines inserts one active paper Deadline per parsed deadline, in
 // source order, each with its own audit entry (every state change is audited).
-func createDeadlines(tx *gorm.DB, src sourceRow, eventID uint, parsed []ParsedDeadline) error {
+func createDeadlines(tx *gorm.DB, src sourceRow, eventID uint, parsed []parsedDeadline) error {
 	for _, p := range parsed {
 		d := model.Deadline{
 			EventID:     eventID,
