@@ -12,6 +12,7 @@ const (
 	deadlineTimezone    = "AoE"
 	deadlineDescription = "Submission deadline"
 	deadlineLayout      = "2006-01-02 15:04"
+	deadlineDateLayout  = "2006-01-02"
 )
 
 // ParsedDeadline is one usable upstream deadline, already split into the
@@ -24,7 +25,7 @@ type ParsedDeadline struct {
 
 // Label renders the deadline the way the report shows it.
 func (d ParsedDeadline) Label() string {
-	return fmt.Sprintf("%s %s %s", d.Date.Format("2006-01-02"), d.Time, d.Timezone)
+	return fmt.Sprintf("%s %s %s", d.Date.Format(deadlineDateLayout), d.Time, d.Timezone)
 }
 
 // ParseDeadlines turns the Source's raw deadline entries into ParsedDeadlines,
