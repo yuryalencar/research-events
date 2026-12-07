@@ -18,10 +18,11 @@ import (
 
 // candidate is a clean record with everything needed to create its Event.
 type candidate struct {
-	Record   Record
-	Place    Place
-	Date     EventDate
-	Location Location
+	Record    Record
+	Place     Place
+	Date      EventDate
+	Location  Location
+	Deadlines []ParsedDeadline
 }
 
 // sourceRow is the Source's database row: its key and the audit actor.
@@ -95,14 +96,46 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 			return err
 		}
 		result = placement{event: &event, created: true}
-		return tx.Create(&model.AuditLog{
+		if err := tx.Create(&model.AuditLog{
 			EntityType:  model.AuditEntityEvent,
 			EntityID:    event.ID,
 			Action:      model.AuditActionCreated,
 			ChangedByID: src.SystemUserID,
-		}).Error
+		}).Error; err != nil {
+			return err
+		}
+		return createDeadlines(tx, src, event.ID, c.Deadlines)
 	})
 	return result, err
+}
+
+// createDeadlines inserts one active paper Deadline per parsed deadline, in
+// source order, each with its own audit entry (every state change is audited).
+func createDeadlines(tx *gorm.DB, src sourceRow, eventID uint, parsed []ParsedDeadline) error {
+	for _, p := range parsed {
+		d := model.Deadline{
+			EventID:     eventID,
+			Type:        model.DeadlineTypePaper,
+			Description: deadlineDescription,
+			Date:        p.Date,
+			Time:        &p.Time,
+			Timezone:    &p.Timezone,
+			IsActive:    true,
+			CreatedByID: src.SystemUserID,
+		}
+		if err := tx.Omit("CreatedBy").Create(&d).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&model.AuditLog{
+			EntityType:  model.AuditEntityDeadline,
+			EntityID:    d.ID,
+			Action:      model.AuditActionDeadlineAdded,
+			ChangedByID: src.SystemUserID,
+		}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // placement is what createEvent did with a candidate: it either created a new

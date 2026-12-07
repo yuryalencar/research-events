@@ -23,14 +23,15 @@ type RecordReport struct {
 	Reason  string  `json:"reason,omitempty"`
 
 	// Parsed values, shown so an admin can check them before anything is applied.
-	StartDate  string  `json:"start_date,omitempty"`
-	EndDate    string  `json:"end_date,omitempty"`
-	DateSuffix string  `json:"date_suffix,omitempty"` // co-location suffix, kept as provenance
-	City       string  `json:"city,omitempty"`
-	Region     string  `json:"region,omitempty"`
-	Country    string  `json:"country,omitempty"`
-	Latitude   float64 `json:"latitude,omitempty"`
-	Longitude  float64 `json:"longitude,omitempty"`
+	StartDate  string   `json:"start_date,omitempty"`
+	EndDate    string   `json:"end_date,omitempty"`
+	DateSuffix string   `json:"date_suffix,omitempty"` // co-location suffix, kept as provenance
+	Deadlines  []string `json:"deadlines,omitempty"`
+	City       string   `json:"city,omitempty"`
+	Region     string   `json:"region,omitempty"`
+	Country    string   `json:"country,omitempty"`
+	Latitude   float64  `json:"latitude,omitempty"`
+	Longitude  float64  `json:"longitude,omitempty"`
 }
 
 // Report is the result of a run: human-readable via Text, machine-readable via JSON.
@@ -87,6 +88,9 @@ func (r Report) Text() string {
 				fmt.Fprintf(&b, " [%s]", rec.DateSuffix)
 			}
 			b.WriteString("\n")
+		}
+		if len(rec.Deadlines) > 0 {
+			fmt.Fprintf(&b, "      deadlines: %s\n", strings.Join(rec.Deadlines, "; "))
 		}
 		if rec.City != "" {
 			fmt.Fprintf(&b, "      place: %s, %s", rec.City, rec.Country)

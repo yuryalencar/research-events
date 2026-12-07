@@ -89,7 +89,7 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 }
 
 // classify decides what would happen to one row. A row is clean only when its
-// website is a valid URL, it has a deadline, its dates parse without guessing
+// website is a valid URL, it has valid deadlines only, its dates parse without guessing
 // and match the source year, and its location resolves to city level or better
 // (ADR 0001). Every failed check adds a reason; nothing is ever guessed.
 func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport, *candidate, error) {
@@ -107,8 +107,10 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 	if !validHTTPURL(rec.WebsiteURL) {
 		reasons = append(reasons, "invalid website URL")
 	}
-	if len(rec.Deadlines) == 0 {
-		reasons = append(reasons, "no deadline")
+	deadlines, deadlineReasons := ParseDeadlines(rec.Deadlines)
+	reasons = append(reasons, deadlineReasons...)
+	for _, d := range deadlines {
+		out.Deadlines = append(out.Deadlines, d.Label())
 	}
 
 	date := ParseEventDate(rec.Date, rec.Year)
@@ -142,7 +144,7 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 		return out, nil, nil
 	}
 	out.Outcome = OutcomeCreated
-	return out, &candidate{Record: *rec, Place: place, Date: date, Location: loc}, nil
+	return out, &candidate{Record: *rec, Place: place, Date: date, Location: loc, Deadlines: deadlines}, nil
 }
 
 // locationReason turns a geocoding outcome into a review reason ("" means confident).
