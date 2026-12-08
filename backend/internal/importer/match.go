@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -123,10 +124,22 @@ func preferLive(rows []model.Event) *model.Event {
 // unchanged commit changes nothing on Events or Deadlines. ON CONFLICT DO NOTHING
 // keeps the original checksum and commit ("original payload"), and also makes a
 // website match against an Event that already has another key harmless.
-func recordProvenance(tx *gorm.DB, run runContext, eventID uint, c candidate) error {
-	err := tx.Exec(`INSERT INTO import_records (source_id, source_key, event_id, checksum, upstream_commit)
-		VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-		run.src.ID, c.Record.SourceKey, eventID, c.Checksum, run.commit).Error
+//
+// baseline is the importer-owned values just written for a newly created Event; nil
+// (an Event we only recognised) leaves the baseline unknown until a sync proves it.
+func recordProvenance(tx *gorm.DB, run runContext, eventID uint, c candidate, baseline fieldValues) error {
+	var synced *string
+	if baseline != nil {
+		raw, err := json.Marshal(baseline)
+		if err != nil {
+			return err
+		}
+		s := string(raw)
+		synced = &s
+	}
+	err := tx.Exec(`INSERT INTO import_records (source_id, source_key, event_id, checksum, upstream_commit, synced)
+		VALUES (?, ?, ?, ?, ?, ?::jsonb) ON CONFLICT DO NOTHING`,
+		run.src.ID, c.Record.SourceKey, eventID, c.Checksum, run.commit, synced).Error
 	if err != nil {
 		return err
 	}

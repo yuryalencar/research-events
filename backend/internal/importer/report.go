@@ -13,7 +13,8 @@ type Outcome string
 const (
 	OutcomeCreated   Outcome = "created"   // in dry run: would be created
 	OutcomeUnchanged Outcome = "unchanged" // already imported with identical data
-	OutcomeUpdated   Outcome = "updated"   // importer-owned fields changed (written by the sync tickets)
+	OutcomeUpdated   Outcome = "updated"   // importer-owned fields changed (applied from upstream)
+	OutcomeConflict  Outcome = "conflict"  // changed upstream and by an admin; the admin's value is kept
 	OutcomeHeld      Outcome = "held_for_review"
 	OutcomeSkipped   Outcome = "skipped"
 	OutcomeFailed    Outcome = "failed"
@@ -29,6 +30,10 @@ type RecordReport struct {
 	// PossibleMatch names an existing Event that looks like this record but was not
 	// matched by key or website. It is only reported, never merged.
 	PossibleMatch string `json:"possible_match,omitempty"`
+
+	// Fields an update changed, and fields left in conflict (updated/conflict outcomes).
+	UpdatedFields  []string `json:"updated_fields,omitempty"`
+	ConflictFields []string `json:"conflict_fields,omitempty"`
 
 	reasons []heldReason // code + text pairs, stored with a staged record
 
@@ -56,6 +61,7 @@ type Report struct {
 	Created       int       `json:"created"`
 	Updated       int       `json:"updated"`
 	Unchanged     int       `json:"unchanged"`
+	Conflicts     int       `json:"conflicts"`
 	HeldForReview int       `json:"held_for_review"`
 	Skipped       int       `json:"skipped"`
 	// OutOfScope counts journals and workshops; they are also part of Skipped.
@@ -77,6 +83,8 @@ func (r *Report) add(rec RecordReport) {
 		r.Updated++
 	case OutcomeUnchanged:
 		r.Unchanged++
+	case OutcomeConflict:
+		r.Conflicts++
 	case OutcomeHeld:
 		r.HeldForReview++
 		if r.HeldByReason == nil {
@@ -99,8 +107,8 @@ func (r *Report) add(rec RecordReport) {
 func (r Report) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Import run #%d (%s, %s) @ commit %s\n", r.RunID, r.Source, r.Mode, r.Commit)
-	fmt.Fprintf(&b, "discovered=%d created=%d updated=%d unchanged=%d held_for_review=%d skipped=%d out_of_scope=%d failed=%d\n",
-		r.Discovered, r.Created, r.Updated, r.Unchanged, r.HeldForReview, r.Skipped, r.OutOfScope, r.Failed)
+	fmt.Fprintf(&b, "discovered=%d created=%d updated=%d unchanged=%d conflicts=%d held_for_review=%d skipped=%d out_of_scope=%d failed=%d\n",
+		r.Discovered, r.Created, r.Updated, r.Unchanged, r.Conflicts, r.HeldForReview, r.Skipped, r.OutOfScope, r.Failed)
 	if len(r.HeldByReason) > 0 {
 		codes := make([]string, 0, len(r.HeldByReason))
 		for code := range r.HeldByReason {

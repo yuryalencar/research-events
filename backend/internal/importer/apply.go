@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
-	"sort"
 	"strings"
 
 	"gorm.io/gorm"
@@ -66,7 +64,18 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 		}
 		if found != nil {
 			result = placement{event: found}
-			return recordProvenance(tx, run, found.ID, c)
+			if err := recordProvenance(tx, run, found.ID, c, nil); err != nil {
+				return err
+			}
+			if isRemoved(*found) {
+				return nil // an admin's rejection or removal is final: nothing is synced
+			}
+			plan, err := planFor(ctx, tx, *found, c)
+			if err != nil {
+				return err
+			}
+			result.sync = plan
+			return applySync(tx, run, *found, c, plan)
 		}
 		slug, err := freeSlug(ctx, tx, src, c.Record)
 		if err != nil {
@@ -113,7 +122,7 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 		if err := createDeadlines(tx, src, event.ID, c.Deadlines); err != nil {
 			return err
 		}
-		if err := recordProvenance(tx, run, event.ID, c); err != nil {
+		if err := recordProvenance(tx, run, event.ID, c, upstreamValues(c)); err != nil {
 			return err
 		}
 		return resolveHeld(tx, src, c.Record)
@@ -208,6 +217,7 @@ type placement struct {
 	event    *model.Event
 	created  bool
 	possible string // a same-named Event that was not matched (reported only)
+	sync     syncPlan
 }
 
 // runContext is what stays fixed for a whole run: the Source row, its Topic
@@ -217,6 +227,7 @@ type runContext struct {
 	topics []string
 	mode   Mode
 	commit string // upstream commit of this run
+	runID  uint
 }
 
 // loadTopics returns the Source's Topics, or an error naming the slugs when any
@@ -231,29 +242,6 @@ func loadTopics(ctx context.Context, db *gorm.DB, slugs []string) ([]model.Topic
 		return nil, fmt.Errorf("source topics %v are not all available (missing or retired)", slugs)
 	}
 	return topics, nil
-}
-
-// sameData reports whether an existing Event holds exactly what a fresh import
-// would write, Tier and Topics included. Anything an admin edited (or upstream
-// changed) shows up as a difference.
-func sameData(e model.Event, c candidate, topicSlugs []string) bool {
-	return e.Name == c.Record.Name && e.FullName == c.Record.FullName && e.Note == c.Record.Note &&
-		e.WebsiteURL == c.Record.WebsiteURL && e.Year == c.Record.Year &&
-		e.City == c.Place.City && e.Country == c.Place.Country &&
-		e.Latitude == c.Location.Latitude && e.Longitude == c.Location.Longitude &&
-		e.StartDate.Equal(c.Date.Start) && e.EndDate.Equal(c.Date.End) &&
-		e.Tier == model.EventTierUnranked && sameTopics(e.Topics, topicSlugs)
-}
-
-func sameTopics(topics []model.Topic, slugs []string) bool {
-	have := make([]string, 0, len(topics))
-	for _, t := range topics {
-		have = append(have, t.Slug)
-	}
-	want := append([]string(nil), slugs...)
-	sort.Strings(have)
-	sort.Strings(want)
-	return slices.Equal(have, want)
 }
 
 // isRemoved reports whether an admin rejected or removed the Event: such an

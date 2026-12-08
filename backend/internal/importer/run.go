@@ -70,7 +70,7 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 	if err != nil {
 		return err
 	}
-	run := runContext{src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode, commit: clone.commit}
+	run := runContext{src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode, commit: clone.commit, runID: report.RunID}
 	if _, err := loadTopics(ctx, db, run.topics); err != nil {
 		return err // systemic: abort once instead of failing every record
 	}
@@ -220,13 +220,15 @@ func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error) er
 }
 
 // settle applies the duplicate check to a clean record and, in apply mode,
-// creates the Event when it is new. It adjusts rec's outcome:
-// unchanged (already imported, same data), skipped (already imported, data
-// differs: the existing Event is kept), or failed (the insert failed).
+// creates the Event when it is new or syncs it when already imported. It adjusts
+// rec's outcome: unchanged, updated (untouched fields took upstream's value),
+// conflict (a field changed upstream and by an admin), skipped (removed by an
+// admin) or failed.
 // Only a cancelled context is returned as an error.
 func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *RecordReport) error {
 	var existing *model.Event
 	var possible string
+	var plan syncPlan
 	var err error
 	if run.mode == ModeApply {
 		// Each record gets its own transaction: one bad insert must not undo
@@ -236,9 +238,12 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		if !p.created {
 			existing = p.event
 		}
-		possible = p.possible
+		possible, plan = p.possible, p.sync
 	} else {
 		existing, possible, err = findMatch(ctx, db, run.src, c.Record)
+		if err == nil && existing != nil && !isRemoved(*existing) {
+			plan, err = planFor(ctx, db, *existing, c) // dry run: report what would happen
+		}
 	}
 	if existing == nil {
 		rec.PossibleMatch = possible
@@ -250,10 +255,28 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		rec.Outcome, rec.Reason = OutcomeFailed, fmt.Sprintf("could not create event: %v", err)
 	case existing != nil && isRemoved(*existing):
 		rec.Outcome, rec.Reason = OutcomeSkipped, "previously imported, then rejected or removed by an admin (not re-created)"
-	case existing != nil && sameData(*existing, c, run.topics):
-		rec.Outcome, rec.Reason = OutcomeUnchanged, "already imported with the same data"
 	case existing != nil:
-		rec.Outcome, rec.Reason = OutcomeSkipped, "already imported and its data differs from the source (existing event kept)"
+		describeSync(rec, plan)
 	}
 	return nil
+}
+
+// describeSync turns a sync plan into the record's outcome. Updated wins over
+// conflict when both happen, because something was written; the conflicting
+// fields are still listed.
+func describeSync(rec *RecordReport, plan syncPlan) {
+	rec.UpdatedFields, rec.ConflictFields = plan.changeNames(), plan.conflictNames()
+	switch {
+	case len(plan.Changes) > 0:
+		rec.Outcome = OutcomeUpdated
+		rec.Reason = "updated from the source: " + strings.Join(rec.UpdatedFields, ", ")
+		if len(plan.Conflicts) > 0 {
+			rec.Reason += "; conflicts kept for review: " + strings.Join(rec.ConflictFields, ", ")
+		}
+	case len(plan.Conflicts) > 0:
+		rec.Outcome = OutcomeConflict
+		rec.Reason = "changed upstream and by an admin, the admin's value is kept: " + strings.Join(rec.ConflictFields, ", ")
+	default:
+		rec.Outcome, rec.Reason = OutcomeUnchanged, "already imported, nothing to sync"
+	}
 }

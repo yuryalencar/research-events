@@ -719,25 +719,6 @@ func TestRun_Apply_SecondRunCreatesNothingAndReportsUnchanged(t *testing.T) {
 	assert.EqualValues(t, 1, audits, "no second audit entry")
 }
 
-func TestRun_Apply_ExistingEventWithDifferentDataIsKeptAndReported(t *testing.T) {
-	// Upstream changed (or an admin edited the Event): never overwrite, never duplicate, say so.
-	tx := beginTx(t)
-	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
-	require.NoError(t, err)
-
-	changed := strings.Replace(cleanConference, "Abstract due a week earlier", "Abstract due two weeks earlier", 1)
-	report, err := runApply(t, tx, newFixtureRepo(t, changed), rio)
-
-	require.NoError(t, err)
-	assert.Equal(t, 0, report.Created)
-	assert.Equal(t, 1, report.Skipped)
-	require.Len(t, report.Records, 1)
-	assert.Contains(t, report.Records[0].Reason, "differs")
-	rows := loadEvents(t, tx, "ICSE")
-	require.Len(t, rows, 1)
-	assert.Equal(t, "Abstract due a week earlier", rows[0].Note)
-}
-
 func TestRun_Apply_SuffixedSlugEventsAreRecognisedOnRerun(t *testing.T) {
 	tx := beginTx(t)
 	twin := strings.Replace(conference("ICSE", "April 12-18, 2026", "Rio de Janeiro, Brazil"), "https://example.org/icse", "https://example.org/other-icse", 1)
@@ -826,35 +807,6 @@ func TestRun_Apply_DoesNotRecreateAnImportedEventThatWasSoftDeleted(t *testing.T
 	var n int64
 	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM events WHERE name = 'ICSE'`).Scan(&n).Error)
 	assert.EqualValues(t, 1, n)
-}
-
-func TestRun_Apply_ReportsAdminEditedTierAsDifferentInsteadOfUnchanged(t *testing.T) {
-	tx := beginTx(t)
-	repo := newFixtureRepo(t, cleanConference)
-	_, err := runApply(t, tx, repo, rio)
-	require.NoError(t, err)
-	require.NoError(t, tx.Exec(`UPDATE events SET tier = 'A' WHERE id = ?`, importedID(t, tx)).Error)
-
-	report, err := runApply(t, tx, repo, rio)
-
-	require.NoError(t, err)
-	assert.Equal(t, 0, report.Unchanged)
-	assert.Equal(t, 1, report.Skipped)
-	assert.Contains(t, report.Records[0].Reason, "differs")
-}
-
-func TestRun_Apply_ReportsAdminEditedTopicsAsDifferentInsteadOfUnchanged(t *testing.T) {
-	tx := beginTx(t)
-	repo := newFixtureRepo(t, cleanConference)
-	_, err := runApply(t, tx, repo, rio)
-	require.NoError(t, err)
-	require.NoError(t, tx.Exec(`INSERT INTO event_topics (event_id, topic_id) SELECT ?, id FROM topics WHERE slug = 'computer-science'`, importedID(t, tx)).Error)
-
-	report, err := runApply(t, tx, repo, rio)
-
-	require.NoError(t, err)
-	assert.Equal(t, 0, report.Unchanged)
-	assert.Equal(t, 1, report.Skipped)
 }
 
 func TestRun_AbortsBeforeReadingRecordsWhenTheSourceTopicIsRetired(t *testing.T) {
@@ -1456,4 +1408,215 @@ func TestRun_Apply_SourceKeyMatchBeatsAnotherEventHoldingTheSameWebsite(t *testi
 	assert.Equal(t, 0, report.Created)
 	assert.Equal(t, events, count(t, tx, "events"))
 	assert.Equal(t, first, loadProvenance(t, tx)[0].EventID)
+}
+
+// --- Syncing changes and conflicts (#12) ---
+
+func withNote(note string) string {
+	return strings.Replace(cleanConference, "Abstract due a week earlier", note, 1)
+}
+
+func eventField(t *testing.T, tx *gorm.DB, column string) string {
+	t.Helper()
+	var v string
+	require.NoError(t, tx.Raw(`SELECT `+column+`::text FROM events WHERE name = 'ICSE'`).Scan(&v).Error)
+	return v
+}
+
+type conflictRow struct {
+	Field, BaseValue, CurrentValue, UpstreamValue string
+	ResolvedAt                                    *time.Time
+}
+
+func loadConflicts(t *testing.T, tx *gorm.DB) []conflictRow {
+	t.Helper()
+	var rows []conflictRow
+	require.NoError(t, tx.Raw(`SELECT field, base_value, current_value, upstream_value, resolved_at FROM import_conflicts ORDER BY field`).Scan(&rows).Error)
+	return rows
+}
+
+func TestRun_Apply_UpstreamChangeToAnUntouchedFieldUpdatesItWithAFieldLevelAuditDiff(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+
+	report, err := runApply(t, tx, newFixtureRepo(t, withNote("Abstract due two weeks earlier")), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Updated)
+	assert.Equal(t, importer.OutcomeUpdated, report.Records[0].Outcome)
+	assert.Equal(t, "Abstract due two weeks earlier", loadEvents(t, tx, "ICSE")[0].Note)
+
+	var audits []struct {
+		Action      string
+		ChangedByID uint
+		Diff        string
+	}
+	require.NoError(t, tx.Raw(`SELECT action, changed_by_id, diff::text AS diff FROM audit_logs
+		WHERE entity_type = 'event' AND entity_id = ? ORDER BY id`, importedID(t, tx)).Scan(&audits).Error)
+	require.Len(t, audits, 2)
+	assert.Equal(t, "updated", audits[1].Action)
+	var sysID uint
+	require.NoError(t, tx.Raw(`SELECT system_user_id FROM sources WHERE key = 'se-deadlines'`).Scan(&sysID).Error)
+	assert.Equal(t, sysID, audits[1].ChangedByID)
+	var diff map[string]struct{ Before, After string }
+	require.NoError(t, json.Unmarshal([]byte(audits[1].Diff), &diff))
+	assert.Equal(t, map[string]struct{ Before, After string }{
+		"note": {"Abstract due a week earlier", "Abstract due two weeks earlier"},
+	}, diff)
+}
+
+func TestRun_Apply_AdminEditedFieldSurvivesReimportWhenUpstreamIsUnchanged(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET note = 'Edited by an admin' WHERE id = ?`, importedID(t, tx)).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Unchanged)
+	assert.Equal(t, "Edited by an admin", loadEvents(t, tx, "ICSE")[0].Note)
+	assert.Empty(t, loadConflicts(t, tx))
+}
+
+func TestRun_Apply_FieldChangedOnBothSidesRecordsAConflictAndKeepsTheAdminValue(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET note = 'Edited by an admin' WHERE id = ?`, importedID(t, tx)).Error)
+	upstream := newFixtureRepo(t, withNote("Upstream rewrote this"))
+
+	report, err := runApply(t, tx, upstream, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Conflicts)
+	assert.Equal(t, importer.OutcomeConflict, report.Records[0].Outcome)
+	assert.Equal(t, "Edited by an admin", loadEvents(t, tx, "ICSE")[0].Note)
+	assert.Equal(t, []conflictRow{{Field: "note", BaseValue: "Abstract due a week earlier",
+		CurrentValue: "Edited by an admin", UpstreamValue: "Upstream rewrote this"}}, loadConflicts(t, tx))
+
+	_, err = runApply(t, tx, upstream, rio)
+	require.NoError(t, err)
+	assert.Len(t, loadConflicts(t, tx), 1, "a re-run refreshes the open conflict instead of duplicating it")
+}
+
+func TestRun_Apply_AppliesUntouchedFieldsAndConflictsOnEditedOnesInTheSameRun(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET note = 'Edited by an admin' WHERE id = ?`, importedID(t, tx)).Error)
+	changed := strings.Replace(withNote("Upstream rewrote this"), "April 12-18, 2026", "April 13-19, 2026", 1)
+
+	report, err := runApply(t, tx, newFixtureRepo(t, changed), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Updated)
+	assert.Contains(t, eventField(t, tx, "start_date"), "2026-04-13")
+	assert.Equal(t, "Edited by an admin", loadEvents(t, tx, "ICSE")[0].Note)
+	require.Len(t, loadConflicts(t, tx), 1)
+	assert.Equal(t, "note", loadConflicts(t, tx)[0].Field)
+}
+
+func TestRun_Apply_ConflictResolvesItselfWhenTheFieldsAgreeAgain(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET note = 'Edited by an admin' WHERE id = ?`, importedID(t, tx)).Error)
+	_, err = runApply(t, tx, newFixtureRepo(t, withNote("Upstream rewrote this")), rio)
+	require.NoError(t, err)
+
+	_, err = runApply(t, tx, newFixtureRepo(t, withNote("Edited by an admin")), rio)
+
+	require.NoError(t, err)
+	rows := loadConflicts(t, tx)
+	require.Len(t, rows, 1)
+	assert.NotNil(t, rows[0].ResolvedAt)
+}
+
+func TestRun_Apply_EventWithoutAKnownBaselineTurnsDifferencesIntoConflicts(t *testing.T) {
+	// An Event imported before baselines were stored: we cannot tell who changed what, so we never overwrite.
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE import_records SET synced = NULL`).Error)
+
+	report, err := runApply(t, tx, newFixtureRepo(t, withNote("Upstream rewrote this")), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Conflicts)
+	assert.Equal(t, "Abstract due a week earlier", loadEvents(t, tx, "ICSE")[0].Note)
+}
+
+func TestRun_Apply_AdminSetCoordinatesSurviveAChangedGeocode(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET latitude = -22.95, longitude = -43.21 WHERE id = ?`, importedID(t, tx)).Error)
+	require.NoError(t, tx.Exec(`UPDATE geocode_cache SET latitude = -23.5, longitude = -46.6`).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Unchanged)
+	assert.Equal(t, "-22.95", eventField(t, tx, "latitude"))
+	assert.Empty(t, loadConflicts(t, tx))
+}
+
+func TestRun_Apply_LowerConfidenceGeocodeDoesNotReplaceMoreExactCoordinates(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	// Pretend the stored coordinates came from an address-level result, then the cache now only knows the city.
+	require.NoError(t, tx.Exec(`UPDATE import_records SET synced = jsonb_set(synced, '{precision}', '"address"')`).Error)
+	require.NoError(t, tx.Exec(`UPDATE geocode_cache SET latitude = -23.5, longitude = -46.6`).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Unchanged)
+	assert.Equal(t, "-22.9", eventField(t, tx, "latitude"))
+}
+
+func TestRun_Apply_ChangedPlaceMovesUntouchedCoordinatesWithIt(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	lisbon := fakeGeocoder{known: map[string]importer.Location{
+		"Lisbon, Portugal": {Latitude: 38.7, Longitude: -9.1, Precision: importer.PrecisionCity, Provider: "fake"}}}
+
+	report, err := runApply(t, tx, newFixtureRepo(t, strings.Replace(cleanConference, "Rio de Janeiro, Brazil", "Lisbon, Portugal", 1)), lisbon)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Updated)
+	assert.Equal(t, "Lisbon", eventField(t, tx, "city"))
+	assert.Equal(t, "38.7", eventField(t, tx, "latitude"))
+}
+
+func TestRun_DryRun_ReportsPendingUpdatesAndConflictsWithoutWritingThem(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+
+	report, err := runDry(t, tx, newFixtureRepo(t, withNote("Upstream rewrote this")), rio, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Updated)
+	assert.Equal(t, "Abstract due a week earlier", loadEvents(t, tx, "ICSE")[0].Note)
+}
+
+func TestRun_Apply_AdminEditedTierAndTopicsAreNotImporterOwnedSoTheEventIsUnchanged(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET tier = 'A' WHERE id = ?`, importedID(t, tx)).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Unchanged)
 }
