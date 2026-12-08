@@ -233,12 +233,6 @@ func loadTopics(ctx context.Context, db *gorm.DB, slugs []string) ([]model.Topic
 	return topics, nil
 }
 
-// findImported returns the Event this candidate was already imported as, or nil,
-// plus a reported-only possible match. Read-only, so a dry run can report duplicates too.
-func findImported(ctx context.Context, db *gorm.DB, src sourceRow, c candidate) (*model.Event, string, error) {
-	return findMatch(ctx, db, src, c.Record)
-}
-
 // sameData reports whether an existing Event holds exactly what a fresh import
 // would write, Tier and Topics included. Anything an admin edited (or upstream
 // changed) shows up as a difference.

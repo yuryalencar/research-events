@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -46,10 +45,10 @@ func normalisedName(name string) string {
 }
 
 // payloadChecksum fingerprints the upstream payload exactly as the Source gave it
-// (struct field order is fixed, so the JSON, and the hash, are stable).
+// (%#v prints every field in declaration order, so the text, and the hash, are
+// stable, and unlike json.Marshal it has no error to discard).
 func payloadChecksum(rec Record) string {
-	raw, _ := json.Marshal(rec) // a struct of strings and ints cannot fail to marshal
-	sum := sha256.Sum256(raw)
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%#v", rec)))
 	return hex.EncodeToString(sum[:])
 }
 

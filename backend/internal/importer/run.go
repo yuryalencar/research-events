@@ -238,7 +238,7 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		}
 		possible = p.possible
 	} else {
-		existing, possible, err = findImported(ctx, db, run.src, c)
+		existing, possible, err = findMatch(ctx, db, run.src, c.Record)
 	}
 	if existing == nil {
 		rec.PossibleMatch = possible
