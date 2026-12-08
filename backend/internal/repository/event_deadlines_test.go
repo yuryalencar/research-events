@@ -228,8 +228,12 @@ func TestEventRepository_AddDeadlines_AlwaysWritesEventUpdatedAuditLog(t *testin
 		model.AuditEntityEvent, got.ID, model.AuditActionUpdated).First(&log).Error
 	require.NoError(t, err)
 	assert.Equal(t, got.LastUpdatedByID, log.ChangedByID)
-	assert.Contains(t, string(log.Diff), "last_updated_by_id")
-	assert.NotContains(t, string(log.Diff), string(rune(originalLastUpdatedByID))) // sanity: diff is non-trivial JSON
+	// Compare the real before/after values. (Formatting the ID with string(rune(id))
+	// would produce a Unicode character, not digits, and can collide with JSON syntax.)
+	var diff map[string]map[string]uint
+	require.NoError(t, json.Unmarshal(log.Diff, &diff))
+	assert.Equal(t, map[string]uint{"before": originalLastUpdatedByID, "after": got.LastUpdatedByID}, diff["last_updated_by_id"])
+	assert.NotEqual(t, originalLastUpdatedByID, got.LastUpdatedByID)
 }
 
 func TestEventRepository_AddDeadlines_ReturnsEventWithAllActiveDeadlines(t *testing.T) {
