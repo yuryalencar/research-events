@@ -14,14 +14,14 @@ afterEach(() => {
 
 describe("request details", () => {
   it("sends a JSON content type only when there is a body", async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(json(200, { code: "OK", data: null })))
+    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(json(200, { code: "OK", data: null })))
     vi.stubGlobal("fetch", fetchMock)
 
     await apiRequest("/x", { method: "POST", body: "{}" })
     await apiRequest("/x")
 
-    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ "Content-Type": "application/json" })
-    expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty("Content-Type")
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({ "Content-Type": "application/json" })
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).not.toHaveProperty("Content-Type")
   })
 
   it("apiRequestWithMeta fails when a list response has no pagination meta", async () => {
