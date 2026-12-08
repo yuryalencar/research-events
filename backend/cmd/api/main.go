@@ -54,7 +54,16 @@ func main() {
 	// --- 2. Database ---
 
 	// gorm.Open creates the connection pool — it does NOT ping yet.
-	db, err := gorm.Open(postgres.Open(cfg.DatabaseURL), &gorm.Config{})
+	//
+	// PreferSimpleProtocol makes pgx send plain SQL instead of caching named
+	// prepared statements on the server connection. Behind a pooler (Neon's
+	// PgBouncer) those statements outlive a deploy, so after a migration changed
+	// a table the new binary hit "cached plan must not change result type".
+	// Trade-off: no server-side plan reuse, which is negligible at this scale.
+	db, err := gorm.Open(postgres.New(postgres.Config{
+		DSN:                  cfg.DatabaseURL,
+		PreferSimpleProtocol: true,
+	}), &gorm.Config{})
 	if err != nil {
 		logger.Error("failed to open database connection", "error", err)
 		os.Exit(1)
