@@ -13,6 +13,7 @@ type Outcome string
 const (
 	OutcomeCreated   Outcome = "created"   // in dry run: would be created
 	OutcomeUnchanged Outcome = "unchanged" // already imported with identical data
+	OutcomeUpdated   Outcome = "updated"   // importer-owned fields changed (written by the sync tickets)
 	OutcomeHeld      Outcome = "held_for_review"
 	OutcomeSkipped   Outcome = "skipped"
 	OutcomeFailed    Outcome = "failed"
@@ -25,6 +26,9 @@ type RecordReport struct {
 	// ReasonCodes are the stable categories behind Reason (held records only).
 	ReasonCodes []string `json:"reason_codes,omitempty"`
 	OutOfScope  bool     `json:"out_of_scope,omitempty"`
+	// PossibleMatch names an existing Event that looks like this record but was not
+	// matched by key or website. It is only reported, never merged.
+	PossibleMatch string `json:"possible_match,omitempty"`
 
 	reasons []heldReason // code + text pairs, stored with a staged record
 
@@ -50,6 +54,7 @@ type Report struct {
 	FinishedAt    time.Time `json:"finished_at"`
 	Discovered    int       `json:"discovered"`
 	Created       int       `json:"created"`
+	Updated       int       `json:"updated"`
 	Unchanged     int       `json:"unchanged"`
 	HeldForReview int       `json:"held_for_review"`
 	Skipped       int       `json:"skipped"`
@@ -68,6 +73,8 @@ func (r *Report) add(rec RecordReport) {
 	switch rec.Outcome {
 	case OutcomeCreated:
 		r.Created++
+	case OutcomeUpdated:
+		r.Updated++
 	case OutcomeUnchanged:
 		r.Unchanged++
 	case OutcomeHeld:
@@ -92,8 +99,8 @@ func (r *Report) add(rec RecordReport) {
 func (r Report) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Import run #%d (%s, %s) @ commit %s\n", r.RunID, r.Source, r.Mode, r.Commit)
-	fmt.Fprintf(&b, "discovered=%d created=%d unchanged=%d held_for_review=%d skipped=%d out_of_scope=%d failed=%d\n",
-		r.Discovered, r.Created, r.Unchanged, r.HeldForReview, r.Skipped, r.OutOfScope, r.Failed)
+	fmt.Fprintf(&b, "discovered=%d created=%d updated=%d unchanged=%d held_for_review=%d skipped=%d out_of_scope=%d failed=%d\n",
+		r.Discovered, r.Created, r.Updated, r.Unchanged, r.HeldForReview, r.Skipped, r.OutOfScope, r.Failed)
 	if len(r.HeldByReason) > 0 {
 		codes := make([]string, 0, len(r.HeldByReason))
 		for code := range r.HeldByReason {
@@ -114,6 +121,9 @@ func (r Report) Text() string {
 			fmt.Fprintf(&b, " (%s)", rec.Reason)
 		}
 		b.WriteString("\n")
+		if rec.PossibleMatch != "" {
+			fmt.Fprintf(&b, "      possible match (not merged): %s\n", rec.PossibleMatch)
+		}
 		if rec.StartDate != "" {
 			fmt.Fprintf(&b, "      dates: %s to %s", rec.StartDate, rec.EndDate)
 			if rec.DateSuffix != "" {

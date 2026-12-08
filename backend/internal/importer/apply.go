@@ -24,6 +24,7 @@ type candidate struct {
 	Date      EventDate
 	Location  Location
 	Deadlines []parsedDeadline
+	Checksum  string // sha256 of the upstream payload
 }
 
 // sourceRow is the Source's database row: its key and the audit actor.
@@ -59,13 +60,17 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 	src := run.src
 	var result placement
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		slug, found, err := resolvePlacement(ctx, tx, src, c.Record)
+		found, possible, err := findMatch(ctx, tx, src, c.Record)
 		if err != nil {
 			return err
 		}
 		if found != nil {
 			result = placement{event: found}
-			return nil
+			return recordProvenance(tx, run, found.ID, c)
+		}
+		slug, err := freeSlug(ctx, tx, src, c.Record)
+		if err != nil {
+			return err
 		}
 		topics, err := loadTopics(ctx, tx, run.topics)
 		if err != nil {
@@ -96,7 +101,7 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 		if err := tx.Omit("Topics.*").Create(&event).Error; err != nil {
 			return err
 		}
-		result = placement{event: &event, created: true}
+		result = placement{event: &event, created: true, possible: possible}
 		if err := tx.Create(&model.AuditLog{
 			EntityType:  model.AuditEntityEvent,
 			EntityID:    event.ID,
@@ -106,6 +111,9 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 			return err
 		}
 		if err := createDeadlines(tx, src, event.ID, c.Deadlines); err != nil {
+			return err
+		}
+		if err := recordProvenance(tx, run, event.ID, c); err != nil {
 			return err
 		}
 		return resolveHeld(tx, src, c.Record)
@@ -197,8 +205,9 @@ func resolveHeld(tx *gorm.DB, src sourceRow, rec Record) error {
 // placement is what createEvent did with a candidate: it either created a new
 // Event (created) or found the conference already imported (event, created=false).
 type placement struct {
-	event   *model.Event
-	created bool
+	event    *model.Event
+	created  bool
+	possible string // a same-named Event that was not matched (reported only)
 }
 
 // runContext is what stays fixed for a whole run: the Source row, its Topic
@@ -207,6 +216,7 @@ type runContext struct {
 	src    sourceRow
 	topics []string
 	mode   Mode
+	commit string // upstream commit of this run
 }
 
 // loadTopics returns the Source's Topics, or an error naming the slugs when any
@@ -223,11 +233,10 @@ func loadTopics(ctx context.Context, db *gorm.DB, slugs []string) ([]model.Topic
 	return topics, nil
 }
 
-// findImported returns the Event this candidate was already imported as, or nil.
-// Read-only, so a dry run can report duplicates too.
-func findImported(ctx context.Context, db *gorm.DB, src sourceRow, c candidate) (*model.Event, error) {
-	_, found, err := resolvePlacement(ctx, db, src, c.Record)
-	return found, err
+// findImported returns the Event this candidate was already imported as, or nil,
+// plus a reported-only possible match. Read-only, so a dry run can report duplicates too.
+func findImported(ctx context.Context, db *gorm.DB, src sourceRow, c candidate) (*model.Event, string, error) {
+	return findMatch(ctx, db, src, c.Record)
 }
 
 // sameData reports whether an existing Event holds exactly what a fresh import
@@ -259,13 +268,6 @@ func isRemoved(e model.Event) bool {
 	return e.Status == model.EventStatusRejected || e.DeletedAt.Valid
 }
 
-// isSameConference is the identity of an Imported event: same Source, name,
-// year and website. Two conferences that only share a name are different.
-func isSameConference(e model.Event, src sourceRow, rec Record) bool {
-	return e.SourceID != nil && *e.SourceID == src.ID &&
-		e.Name == rec.Name && e.Year == rec.Year && e.WebsiteURL == rec.WebsiteURL
-}
-
 // --- Slugs ---
 
 var nonSlugChars = regexp.MustCompile(`[^a-z0-9]+`)
@@ -286,49 +288,23 @@ func slugSuffix(sourceKey string, rec Record) string {
 	return hex.EncodeToString(sum[:])[:6]
 }
 
-// resolvePlacement decides where a record lands. Candidate slugs are tried in a
-// fixed order (plain, then plain+suffix). At each slug:
-//   - this same conference from this Source exists, in ANY state (including
-//     rejected or soft-deleted, so an admin's decision survives re-runs)
-//     -> return it, create nothing;
-//   - some other Event holds the slug as pending or approved (a Submission,
-//     another Source, a different conference with the same name) -> next slug;
-//   - otherwise the slug is free (a rejected Event frees its slug for others).
-//
-// Because the order and the suffix are deterministic, a re-run finds its own events.
-func resolvePlacement(ctx context.Context, db *gorm.DB, src sourceRow, rec Record) (string, *model.Event, error) {
+// freeSlug picks the slug a new Event gets. Candidates are tried in a fixed order
+// (plain, then plain+suffix) and the first one no live (pending or approved) Event
+// holds wins; a rejected or removed Event frees its slug. The suffix comes from the
+// record's identity, so the same upstream row always gets the same slug.
+func freeSlug(ctx context.Context, db *gorm.DB, src sourceRow, rec Record) (string, error) {
 	base := baseSlug(rec.Name, rec.Year)
 	for _, slug := range []string{base, base + "-" + slugSuffix(src.Key, rec)} {
 		var rows []model.Event
-		// Unscoped: include soft-deleted rows, which still record that we imported it.
-		err := db.WithContext(ctx).Unscoped().Preload("Topics").Where("slug = ?", slug).Find(&rows).Error
-		if err != nil {
-			return "", nil, err
-		}
-		if mine := pickOwn(rows, src, rec); mine != nil {
-			return slug, mine, nil
+		// Unscoped: include soft-deleted rows, so the check sees every row sharing the slug.
+		if err := db.WithContext(ctx).Unscoped().Where("slug = ?", slug).Find(&rows).Error; err != nil {
+			return "", err
 		}
 		if !holdsActive(rows) {
-			return slug, nil, nil
+			return slug, nil
 		}
 	}
-	return "", nil, errors.New("slug " + base + " and its suffixed variant are both taken by other events")
-}
-
-// pickOwn returns this conference's row among the rows sharing a slug,
-// preferring a live one over a rejected or removed one.
-func pickOwn(rows []model.Event, src sourceRow, rec Record) *model.Event {
-	var removed *model.Event
-	for i := range rows {
-		if !isSameConference(rows[i], src, rec) {
-			continue
-		}
-		if !isRemoved(rows[i]) {
-			return &rows[i]
-		}
-		removed = &rows[i]
-	}
-	return removed
+	return "", errors.New("slug " + base + " and its suffixed variant are both taken by other events")
 }
 
 // holdsActive reports whether any row is a live (pending or approved) Event.

@@ -87,6 +87,8 @@ func mapConference(c seConference, kindByTag map[string]string) RecordResult {
 		return RecordResult{Name: name, Skipped: "not a conference (journals and workshops are out of scope)"}
 	}
 	return RecordResult{Name: name, Record: &Record{
+		// se-deadlines rows have no id: name, year and website together identify one.
+		SourceKey:  fmt.Sprintf("%s|%d|%s", strings.ToLower(name), c.Year, canonicalURL(c.Link)),
 		Name:       name,
 		FullName:   strings.TrimSpace(c.Description),
 		Year:       c.Year,

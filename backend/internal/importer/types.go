@@ -37,6 +37,8 @@ type Options struct {
 
 // Record is one upstream row, already mapped to our vocabulary by a Source.
 type Record struct {
+	// SourceKey is the Source's stable identity for the row (matching step 1).
+	SourceKey  string
 	Name       string
 	FullName   string
 	Year       int

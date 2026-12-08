@@ -70,7 +70,7 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 	if err != nil {
 		return err
 	}
-	run := runContext{src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode}
+	run := runContext{src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode, commit: clone.commit}
 	if _, err := loadTopics(ctx, db, run.topics); err != nil {
 		return err // systemic: abort once instead of failing every record
 	}
@@ -163,7 +163,7 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 		return out, nil, nil
 	}
 	out.Outcome = OutcomeCreated
-	return out, &candidate{Record: *rec, Place: place, Date: date, Location: loc, Deadlines: deadlines}, nil
+	return out, &candidate{Record: *rec, Place: place, Date: date, Location: loc, Deadlines: deadlines, Checksum: payloadChecksum(*rec)}, nil
 }
 
 // locationReason turns a geocoding outcome into a review reason ("" means confident).
@@ -226,6 +226,7 @@ func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error) er
 // Only a cancelled context is returned as an error.
 func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *RecordReport) error {
 	var existing *model.Event
+	var possible string
 	var err error
 	if run.mode == ModeApply {
 		// Each record gets its own transaction: one bad insert must not undo
@@ -235,8 +236,12 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		if !p.created {
 			existing = p.event
 		}
+		possible = p.possible
 	} else {
-		existing, err = findImported(ctx, db, run.src, c)
+		existing, possible, err = findImported(ctx, db, run.src, c)
+	}
+	if existing == nil {
+		rec.PossibleMatch = possible
 	}
 	switch {
 	case ctx.Err() != nil:

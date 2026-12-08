@@ -1279,3 +1279,181 @@ func TestRun_Apply_StagedRecordIsMarkedResolvedOnceItBecomesClean(t *testing.T) 
 func withPlace(place string) string {
 	return strings.Replace(cleanConference, "place: Rio de Janeiro, Brazil", fmt.Sprintf("place: %q", place), 1)
 }
+
+// --- Idempotent re-runs and source matching (#11) ---
+
+type provenanceRow struct {
+	SourceKey      string
+	EventID        uint
+	Checksum       string
+	UpstreamCommit string
+	State          string
+	FirstImported  bool
+	LastSeenSet    bool
+}
+
+func loadProvenance(t *testing.T, tx *gorm.DB) []provenanceRow {
+	t.Helper()
+	var rows []provenanceRow
+	require.NoError(t, tx.Raw(`SELECT source_key, event_id, checksum, upstream_commit, state,
+		first_imported_at IS NOT NULL AS first_imported, last_seen_at IS NOT NULL AS last_seen_set
+		FROM import_records ORDER BY id`).Scan(&rows).Error)
+	return rows
+}
+
+func TestRun_Apply_StoresProvenanceAndPayloadChecksumPerRecord(t *testing.T) {
+	// Acceptance: provenance and the original payload checksum are stored per record.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	rows := loadProvenance(t, tx)
+	require.Len(t, rows, 1)
+	assert.Equal(t, importedID(t, tx), rows[0].EventID)
+	assert.NotEmpty(t, rows[0].SourceKey)
+	assert.Regexp(t, `^[0-9a-f]{64}$`, rows[0].Checksum)
+	assert.Equal(t, report.Commit, rows[0].UpstreamCommit)
+	assert.Equal(t, "active", rows[0].State)
+	assert.True(t, rows[0].FirstImported)
+	assert.True(t, rows[0].LastSeenSet)
+}
+
+func TestRun_Apply_SecondRunOfAnUnchangedCommitChangesNoEventDeadlineOrAuditRow(t *testing.T) {
+	// Acceptance: a second run of an unchanged commit performs zero Event and Deadline changes.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	events, deadlines, audits, provenance := count(t, tx, "events"), count(t, tx, "deadlines"), count(t, tx, "audit_logs"), count(t, tx, "import_records")
+	var updatedAt time.Time
+	require.NoError(t, tx.Raw(`SELECT updated_at FROM events WHERE id = ?`, importedID(t, tx)).Scan(&updatedAt).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Unchanged)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 0, report.Updated)
+	assert.Equal(t, events, count(t, tx, "events"))
+	assert.Equal(t, deadlines, count(t, tx, "deadlines"))
+	assert.Equal(t, audits, count(t, tx, "audit_logs"))
+	assert.Equal(t, provenance, count(t, tx, "import_records"))
+	var after time.Time
+	require.NoError(t, tx.Raw(`SELECT updated_at FROM events WHERE id = ?`, importedID(t, tx)).Scan(&after).Error)
+	assert.True(t, updatedAt.Equal(after))
+}
+
+func TestRun_Apply_ReportDistinguishesCreatedUpdatedAndUnchanged(t *testing.T) {
+	// Acceptance: the report distinguishes created, updated and unchanged.
+	tx := beginTx(t)
+	report, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, report.Created)
+	encoded, err := json.Marshal(report)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"created":1`)
+	assert.Contains(t, string(encoded), `"updated":0`)
+	assert.Contains(t, string(encoded), `"unchanged":0`)
+	assert.Contains(t, report.Text(), "updated=0")
+}
+
+func TestRun_DryRun_WritesNoProvenance(t *testing.T) {
+	tx := beginTx(t)
+	before := count(t, tx, "import_records")
+
+	_, err := runDry(t, tx, newFixtureRepo(t, cleanConference), rio, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, before, count(t, tx, "import_records"))
+}
+
+func TestRun_Apply_MatchesByStoredSourceKeyEvenWhenAnAdminChangedTheWebsite(t *testing.T) {
+	// Match order, step 1: the stored source key wins over everything else.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET website_url = 'https://admin.example.org/icse', name = 'ICSE (renamed)' WHERE id = ?`, importedID(t, tx)).Error)
+	events := count(t, tx, "events")
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, events, count(t, tx, "events"))
+}
+
+func TestRun_Apply_MatchesByCanonicalURLWhenThereIsNoProvenanceAndRelinksIt(t *testing.T) {
+	// Match order, step 2: exact canonical URL within the Source (case, www, trailing slash and fragment ignored).
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	id := importedID(t, tx)
+	require.NoError(t, tx.Exec(`DELETE FROM import_records`).Error) // an Event imported before provenance existed
+	require.NoError(t, tx.Exec(`UPDATE events SET name = 'ICSE (renamed by admin)' WHERE id = ?`, id).Error)
+	variant := strings.Replace(cleanConference, "https://conf.researchr.org/home/icse-2026", "HTTPS://www.Conf.Researchr.org/home/icse-2026/#top", 1)
+	events := count(t, tx, "events")
+
+	report, err := runApply(t, tx, newFixtureRepo(t, variant), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, events, count(t, tx, "events"))
+	rows := loadProvenance(t, tx)
+	require.Len(t, rows, 1)
+	assert.Equal(t, id, rows[0].EventID)
+}
+
+func TestRun_Apply_SameWebsiteInADifferentYearIsADifferentConference(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	next := strings.Replace(strings.Replace(cleanConference, "year: 2026", "year: 2027", 1), "April 12-18, 2026", "April 11-17, 2027", 1)
+
+	report, err := runApply(t, tx, newFixtureRepo(t, next), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Created)
+	assert.Len(t, loadEvents(t, tx, "ICSE"), 2)
+}
+
+func TestRun_Apply_NameAndYearMatchWithADifferentWebsiteIsReportedNeverMerged(t *testing.T) {
+	// Match order, step 3 and "a fuzzy match is only reported": no URL match means a new Event, with the possible match named.
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`DELETE FROM import_records`).Error)
+	moved := strings.Replace(cleanConference, "https://conf.researchr.org/home/icse-2026", "https://icse2026.example.org", 1)
+
+	report, err := runApply(t, tx, newFixtureRepo(t, moved), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Created)
+	require.Len(t, report.Records, 1)
+	assert.Contains(t, report.Records[0].PossibleMatch, "ICSE")
+	assert.Len(t, loadEvents(t, tx, "ICSE"), 2)
+}
+
+func TestRun_Apply_SourceKeyMatchBeatsAnotherEventHoldingTheSameWebsite(t *testing.T) {
+	// Order matters: provenance (step 1) is consulted before the URL (step 2).
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	first := importedID(t, tx)
+	// A second imported Event takes over the upstream website; the first keeps its provenance.
+	require.NoError(t, tx.Exec(`UPDATE events SET website_url = 'https://admin.example.org/old' WHERE id = ?`, first).Error)
+	require.NoError(t, tx.Exec(`INSERT INTO events (name, slug, country, city, latitude, longitude, start_date, end_date, website_url, status, year, source_id, created_by_id, last_updated_by_id)
+		SELECT 'Other', 'other-2026', 'Brazil', 'Rio', 0, 0, NOW(), NOW(), 'https://conf.researchr.org/home/icse-2026', 'approved', 2026, source_id, created_by_id, created_by_id FROM events WHERE id = ?`, first).Error)
+	events := count(t, tx, "events")
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, events, count(t, tx, "events"))
+	assert.Equal(t, first, loadProvenance(t, tx)[0].EventID)
+}
