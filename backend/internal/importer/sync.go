@@ -127,9 +127,27 @@ type fieldDiff struct{ Field, Base, Current, Upstream string }
 
 // syncPlan is the outcome of merging one candidate into one Event.
 type syncPlan struct {
-	Changes   []fieldDiff // untouched fields upstream changed: to be written
-	Conflicts []fieldDiff // changed on both sides: kept as the human left them
-	Baseline  fieldValues // what to store as the new common ancestor
+	Changes   []fieldDiff  // untouched fields upstream changed: to be written
+	Conflicts []fieldDiff  // changed on both sides: kept as the human left them
+	Baseline  fieldValues  // what to store as the new common ancestor
+	Deadlines deadlinePlan // Deadlines sync by their own rules (deadline_sync.go)
+}
+
+// updated lists everything a run writes to the Event: fields and, if any, deadlines.
+func (p syncPlan) updated() []string {
+	out := names(p.Changes)
+	if p.Deadlines.changed() {
+		out = append(out, fieldDeadlines)
+	}
+	return out
+}
+
+// conflicted lists the open conflicts, an ambiguous deadline match included.
+func (p syncPlan) conflicted() []fieldDiff {
+	if p.Deadlines.Ambiguous != nil {
+		return append(append([]fieldDiff{}, p.Conflicts...), *p.Deadlines.Ambiguous)
+	}
+	return p.Conflicts
 }
 
 // planSync decides, field by field, what a run may do. It reads nothing and writes
@@ -180,7 +198,7 @@ func planSync(base, current, upstream fieldValues) syncPlan {
 }
 
 // planFor loads the stored baseline of an Event and plans the merge. It writes nothing.
-func planFor(ctx context.Context, db *gorm.DB, e model.Event, c candidate) (syncPlan, error) {
+func planFor(ctx context.Context, db *gorm.DB, e model.Event, owner uint, c candidate) (syncPlan, error) {
 	var raw []byte
 	err := db.WithContext(ctx).Raw(`SELECT synced FROM import_records WHERE event_id = ?`, e.ID).Row().Scan(&raw)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -192,7 +210,9 @@ func planFor(ctx context.Context, db *gorm.DB, e model.Event, c candidate) (sync
 			return syncPlan{}, fmt.Errorf("decode sync baseline: %w", err)
 		}
 	}
-	return planSync(base, eventValues(e), upstreamValues(c)), nil
+	plan := planSync(base, eventValues(e), upstreamValues(c))
+	plan.Deadlines, err = planDeadlinesFor(ctx, db, e.ID, owner, c)
+	return plan, err
 }
 
 // --- Applying ---
@@ -242,7 +262,10 @@ func applySync(ctx context.Context, tx *gorm.DB, run runContext, e model.Event, 
 		string(baseline), len(plan.Changes) > 0, e.ID).Error; err != nil {
 		return err
 	}
-	return recordConflicts(ctx, tx, run, e.ID, plan.Conflicts)
+	if err := applyDeadlines(ctx, tx, src, e, plan.Deadlines); err != nil {
+		return err
+	}
+	return recordConflicts(ctx, tx, run, e.ID, plan.conflicted())
 }
 
 // recordConflicts upserts the open conflicts of an Event and closes the ones that no
@@ -283,14 +306,14 @@ func names(diffs []fieldDiff) []string {
 // both happen, because something was written; conflicting fields are still listed.
 func (p syncPlan) outcome() (Outcome, string) {
 	switch {
-	case len(p.Changes) > 0:
-		reason := "updated from the source: " + strings.Join(names(p.Changes), ", ")
-		if len(p.Conflicts) > 0 {
-			reason += "; conflicts kept for review: " + strings.Join(names(p.Conflicts), ", ")
+	case len(p.updated()) > 0:
+		reason := "updated from the source: " + strings.Join(p.updated(), ", ")
+		if len(p.conflicted()) > 0 {
+			reason += "; conflicts kept for review: " + strings.Join(names(p.conflicted()), ", ")
 		}
 		return OutcomeUpdated, reason
-	case len(p.Conflicts) > 0:
-		return OutcomeConflict, "changed upstream and by an admin, the admin's value is kept: " + strings.Join(names(p.Conflicts), ", ")
+	case len(p.conflicted()) > 0:
+		return OutcomeConflict, "changed upstream and by an admin (or an ambiguous deadline match), current value is kept: " + strings.Join(names(p.conflicted()), ", ")
 	}
 	return OutcomeUnchanged, "already imported, nothing to sync"
 }

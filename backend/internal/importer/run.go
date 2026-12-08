@@ -242,7 +242,7 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 	} else {
 		existing, possible, err = findMatch(ctx, db, run.src, c.Record)
 		if err == nil && existing != nil && !isRemoved(*existing) {
-			plan, err = planFor(ctx, db, *existing, c) // dry run: report what would happen
+			plan, err = planFor(ctx, db, *existing, run.src.SystemUserID, c) // dry run: report what would happen
 		}
 	}
 	if existing == nil {
@@ -257,7 +257,7 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		rec.Outcome, rec.Reason = OutcomeSkipped, "previously imported, then rejected or removed by an admin (not re-created)"
 	case existing != nil:
 		rec.Outcome, rec.Reason = plan.outcome()
-		rec.UpdatedFields, rec.ConflictFields = names(plan.Changes), names(plan.Conflicts)
+		rec.UpdatedFields, rec.ConflictFields = plan.updated(), names(plan.conflicted())
 	}
 	return nil
 }

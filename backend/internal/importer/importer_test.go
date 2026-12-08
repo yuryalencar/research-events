@@ -1650,3 +1650,144 @@ func TestMigration_SeedsTheBaselineOfEventsImportedBeforeSyncExisted(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, 1, report.Updated, "a seeded Event syncs untouched fields instead of conflicting")
 }
+
+// --- Deadline sync (#13) ---
+
+// deadlineHistory is a Deadline row with the link a supersede leaves behind.
+type deadlineHistory struct {
+	ID             uint
+	Date           string
+	IsActive       bool
+	SupersededByID *uint
+}
+
+func loadDeadlineHistory(t *testing.T, tx *gorm.DB) []deadlineHistory {
+	t.Helper()
+	var rows []deadlineHistory
+	require.NoError(t, tx.Raw(`SELECT d.id, to_char(d.date, 'YYYY-MM-DD') AS date, d.is_active, d.superseded_by_id
+		FROM deadlines d JOIN events e ON e.id = d.event_id WHERE e.name = 'ICSE' ORDER BY d.id`).Scan(&rows).Error)
+	return rows
+}
+
+func deadlineAudits(t *testing.T, tx *gorm.DB, deadlineID uint) []string {
+	t.Helper()
+	var actions []string
+	require.NoError(t, tx.Raw(`SELECT action FROM audit_logs WHERE entity_type = 'deadline' AND entity_id = ? ORDER BY id`, deadlineID).Scan(&actions).Error)
+	return actions
+}
+
+func applyDeadlines(t *testing.T, tx *gorm.DB, list string) importer.Report {
+	t.Helper()
+	report, err := runApply(t, tx, newFixtureRepo(t, withDeadlines(list)), rio)
+	require.NoError(t, err)
+	return report
+}
+
+func TestRun_Apply_ChangedDeadlineSupersedesTheOldOneAndKeepsHistory(t *testing.T) {
+	tx := beginTx(t)
+	applyDeadlines(t, tx, `["2025-07-18 23:59"]`)
+
+	report := applyDeadlines(t, tx, `["2025-08-01 23:59"]`)
+
+	rows := loadDeadlineHistory(t, tx)
+	require.Len(t, rows, 2)
+	assert.False(t, rows[0].IsActive)
+	require.NotNil(t, rows[0].SupersededByID)
+	assert.Equal(t, rows[1].ID, *rows[0].SupersededByID)
+	assert.True(t, rows[1].IsActive)
+	assert.Equal(t, "2025-08-01", rows[1].Date)
+	assert.Equal(t, "2025-07-18", rows[0].Date, "the old row is never edited in place")
+	assert.Equal(t, []string{"deadline_added", "deadline_superseded"}, deadlineAudits(t, tx, rows[0].ID))
+	assert.Equal(t, []string{"deadline_added"}, deadlineAudits(t, tx, rows[1].ID))
+	assert.Equal(t, 1, report.Updated)
+	assert.Equal(t, []string{"deadlines"}, report.Records[0].UpdatedFields)
+}
+
+func TestRun_Apply_AddedUpstreamDeadlineIsInsertedAndTheOthersAreUntouched(t *testing.T) {
+	tx := beginTx(t)
+	applyDeadlines(t, tx, `["2025-07-18 23:59"]`)
+	before := loadDeadlineHistory(t, tx)
+
+	applyDeadlines(t, tx, `["2025-07-18 23:59", "2025-09-01 12:00"]`)
+
+	rows := loadDeadlineHistory(t, tx)
+	require.Len(t, rows, 2)
+	assert.Equal(t, before[0], rows[0], "an unchanged deadline is not touched")
+	assert.Equal(t, []string{"deadline_added"}, deadlineAudits(t, tx, rows[0].ID))
+	assert.True(t, rows[1].IsActive)
+	assert.Equal(t, "2025-09-01", rows[1].Date)
+	assert.Equal(t, []string{"deadline_added"}, deadlineAudits(t, tx, rows[1].ID))
+}
+
+func TestRun_Apply_RemovedUpstreamDeadlineIsDeactivatedNotDeleted(t *testing.T) {
+	tx := beginTx(t)
+	applyDeadlines(t, tx, `["2025-07-18 23:59", "2025-09-01 12:00"]`)
+
+	report := applyDeadlines(t, tx, `["2025-07-18 23:59"]`)
+
+	rows := loadDeadlineHistory(t, tx)
+	require.Len(t, rows, 2)
+	assert.True(t, rows[0].IsActive)
+	assert.False(t, rows[1].IsActive)
+	assert.Nil(t, rows[1].SupersededByID)
+	assert.Equal(t, []string{"deadline_added", "deadline_cancelled"}, deadlineAudits(t, tx, rows[1].ID))
+	assert.Equal(t, 1, report.Updated)
+}
+
+func TestRun_Apply_UnchangedDeadlinesWriteNothing(t *testing.T) {
+	tx := beginTx(t)
+	applyDeadlines(t, tx, `["2025-07-18 23:59", "2025-09-01 12:00"]`)
+	audits := count(t, tx, "audit_logs")
+
+	report := applyDeadlines(t, tx, `["2025-09-01 12:00", "2025-07-18 23:59"]`)
+
+	assert.Equal(t, 1, report.Unchanged, "order alone is not a change")
+	assert.Equal(t, audits, count(t, tx, "audit_logs"))
+	assert.Len(t, loadDeadlineHistory(t, tx), 2)
+}
+
+func TestRun_Apply_AmbiguousDeadlineChangeIsReportedAndNothingIsGuessed(t *testing.T) {
+	tx := beginTx(t)
+	applyDeadlines(t, tx, `["2025-07-18 23:59", "2025-09-01 12:00"]`)
+	before := loadDeadlineHistory(t, tx)
+
+	report := applyDeadlines(t, tx, `["2025-08-01 23:59", "2025-10-01 12:00"]`)
+
+	assert.Equal(t, before, loadDeadlineHistory(t, tx), "no pairing by position")
+	assert.Equal(t, 1, report.Conflicts)
+	assert.Equal(t, []string{"deadlines"}, report.Records[0].ConflictFields)
+	conflicts := loadConflicts(t, tx)
+	require.Len(t, conflicts, 1)
+	assert.Equal(t, "deadlines", conflicts[0].Field)
+	assert.Contains(t, conflicts[0].CurrentValue, "2025-07-18")
+	assert.Contains(t, conflicts[0].UpstreamValue, "2025-10-01")
+
+	applyDeadlines(t, tx, `["2025-07-18 23:59", "2025-09-01 12:00"]`)
+	assert.NotNil(t, loadConflicts(t, tx)[0].ResolvedAt, "the conflict closes once upstream agrees again")
+}
+
+func TestRun_Apply_DeadlinesAnAdminAddedAreLeftToTheAdmin(t *testing.T) {
+	tx := beginTx(t)
+	applyDeadlines(t, tx, `["2025-07-18 23:59"]`)
+	var adminID uint
+	require.NoError(t, tx.Raw(`SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1`).Scan(&adminID).Error)
+	require.NoError(t, tx.Exec(`INSERT INTO deadlines (event_id, type, description, date, is_active, created_by_id, created_at, updated_at)
+		VALUES (?, 'paper', 'Extended', '2025-12-01', true, ?, NOW(), NOW())`, importedID(t, tx), adminID).Error)
+	before := loadDeadlineHistory(t, tx)
+
+	report := applyDeadlines(t, tx, `["2025-08-01 23:59"]`)
+
+	assert.Equal(t, before, loadDeadlineHistory(t, tx))
+	assert.Equal(t, 1, report.Unchanged)
+}
+
+func TestRun_DryRun_ReportsDeadlineChangesWithoutWritingThem(t *testing.T) {
+	tx := beginTx(t)
+	applyDeadlines(t, tx, `["2025-07-18 23:59"]`)
+
+	report, err := runDry(t, tx, newFixtureRepo(t, withDeadlines(`["2025-08-01 23:59"]`)), rio, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Updated)
+	assert.Len(t, loadDeadlineHistory(t, tx), 1)
+}

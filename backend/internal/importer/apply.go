@@ -73,7 +73,7 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 			if isRemoved(*found) {
 				return nil // an admin's rejection or removal is final: nothing is synced
 			}
-			plan, err := planFor(ctx, tx, *found, c)
+			plan, err := planFor(ctx, tx, *found, src.SystemUserID, c)
 			if err != nil {
 				return err
 			}
@@ -137,16 +137,7 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 // source order, each with its own audit entry (every state change is audited).
 func createDeadlines(tx *gorm.DB, src sourceRow, eventID uint, parsed []parsedDeadline) error {
 	for _, p := range parsed {
-		d := model.Deadline{
-			EventID:     eventID,
-			Type:        model.DeadlineTypePaper,
-			Description: deadlineDescription,
-			Date:        p.Date,
-			Time:        &p.Time,
-			Timezone:    &p.Timezone,
-			IsActive:    true,
-			CreatedByID: src.SystemUserID,
-		}
+		d := newDeadline(src, eventID, p)
 		if err := tx.Omit("CreatedBy").Create(&d).Error; err != nil {
 			return err
 		}
