@@ -14,6 +14,16 @@ import (
 	"github.com/yuryalencar/research-events/internal/model"
 )
 
+// RunStatus is where an import run stands. A named type (like Mode) keeps stray
+// strings out of the status column.
+type RunStatus string
+
+const (
+	RunRunning   RunStatus = "running"
+	RunSucceeded RunStatus = "succeeded"
+	RunFailed    RunStatus = "failed"
+)
+
 // Run is the single entry point for an import: Source and Geocoder are injected,
 // the database handle is passed in, and a Report comes back. The CLI is a thin
 // wrapper around it, and tests drive it directly.
@@ -57,10 +67,10 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 		return err
 	}
 	report.Commit = clone.commit
-	if err := pinCommit(ctx, db, report.RunID, clone.commit, opts.ResumeRunID != 0); err != nil {
+	if err := pinCommit(ctx, db, report.RunID, clone.commit, opts.ResumeRunID != 0, opts.Retry); err != nil {
 		return err
 	}
-	done, err := loadCompleted(ctx, db, report.RunID)
+	done, err := retryDB(ctx, opts.Retry, func() (map[string]RecordReport, error) { return loadCompleted(ctx, db, report.RunID) })
 	if err != nil {
 		return err
 	}
@@ -79,19 +89,17 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 
 	report.Discovered = len(results)
 	geo := cachedGeocoder{db: db, provider: deps.Geocoder, stats: &report.Geocoder}
-	src, err := loadSource(ctx, db, deps.Source.Key())
+	src, err := retryDB(ctx, opts.Retry, func() (sourceRow, error) { return loadSource(ctx, db, deps.Source.Key()) })
 	if err != nil {
 		return err
 	}
 	run := runContext{retry: opts.Retry, src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode, commit: clone.commit, runID: report.RunID, seen: newSeenSet()}
-	if _, err := loadTopics(ctx, db, run.topics); err != nil {
+	if _, err := retryDB(ctx, opts.Retry, func() ([]model.Topic, error) { return loadTopics(ctx, db, run.topics) }); err != nil {
 		return err // systemic: abort once instead of failing every record
 	}
 	for _, res := range results {
 		if res.Record != nil {
 			run.seen.markKey(res.Record.SourceKey)
-		}
-		if res.Record != nil {
 			if prior, ok := done[res.Record.SourceKey]; ok {
 				// Finished in the interrupted run: keep its outcome, do not touch it again.
 				if prior.EventID != 0 {
@@ -238,9 +246,9 @@ func createRun(ctx context.Context, db *gorm.DB, sourceKey string, mode Mode, st
 }
 
 func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error, policy RetryPolicy) error {
-	status, msg := "succeeded", ""
+	status, msg := RunSucceeded, ""
 	if runErr != nil {
-		status, msg = "failed", runErr.Error()
+		status, msg = RunFailed, runErr.Error()
 	}
 	payload, err := json.Marshal(report)
 	if err != nil {
@@ -320,7 +328,10 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 // --- Resuming ---
 
 // reopenRun validates a resume request and puts the run back to "running".
-// Only a failed or unfinished apply run of the same Source can be resumed.
+// Only an apply run of the same Source can be resumed, and only when it did not
+// finish cleanly: it failed, it died while running, or it succeeded with some
+// records failed (those are retried). The check and the change are one UPDATE, so
+// two resumes started together cannot both win.
 func reopenRun(ctx context.Context, db *gorm.DB, sourceKey string, opts Options) (uint, time.Time, error) {
 	cannot := func(why string) (uint, time.Time, error) {
 		return 0, time.Time{}, fmt.Errorf("cannot resume run %d: %s", opts.ResumeRunID, why)
@@ -328,46 +339,46 @@ func reopenRun(ctx context.Context, db *gorm.DB, sourceKey string, opts Options)
 	if opts.Mode != ModeApply {
 		return cannot("only apply runs can be resumed")
 	}
-	var row struct {
-		ID        uint
-		Mode      string
-		Status    string
-		StartedAt time.Time
-	}
-	err := db.WithContext(ctx).Raw(`SELECT r.id, r.mode, r.status, r.started_at FROM import_runs r
-		JOIN sources s ON s.id = r.source_id WHERE r.id = ? AND s.key = ?`, opts.ResumeRunID, sourceKey).Scan(&row).Error
-	switch {
-	case err != nil:
-		return 0, time.Time{}, fmt.Errorf("load run to resume: %w", err)
-	case row.ID == 0:
-		return cannot("no such run for this source")
-	case row.Mode != string(ModeApply):
-		return cannot("it was not an apply run")
-	case row.Status == "succeeded":
-		return cannot("it already succeeded")
-	}
-	err = db.WithContext(ctx).Exec(`UPDATE import_runs SET status = 'running', error = '', finished_at = NULL, updated_at = NOW() WHERE id = ?`, row.ID).Error
+	var started []time.Time
+	err := retry(ctx, opts.Retry, isTransientDB, func() error {
+		started = nil
+		return db.WithContext(ctx).Raw(`UPDATE import_runs r SET status = ?, error = '', finished_at = NULL, updated_at = NOW()
+			FROM sources s
+			WHERE r.id = ? AND s.id = r.source_id AND s.key = ? AND r.mode = ?
+			  AND (r.status <> ? OR COALESCE((r.report->>'failed')::int, 0) > 0)
+			  AND r.status <> ?
+			RETURNING r.started_at`, RunRunning, opts.ResumeRunID, sourceKey, ModeApply, RunSucceeded, RunRunning).Scan(&started).Error
+	})
 	if err != nil {
 		return 0, time.Time{}, fmt.Errorf("reopen run: %w", err)
 	}
-	return row.ID, row.StartedAt, nil
+	if len(started) == 0 {
+		return cannot("no such apply run for this source, or it already finished cleanly")
+	}
+	return opts.ResumeRunID, started[0], nil
 }
 
 // pinCommit stores the upstream commit on the run as soon as it is known, so an
 // interrupted run still says which version it was working on. On a resume it
 // refuses a different commit: records finished against another version of the
 // Source must not be mixed with records read from this one.
-func pinCommit(ctx context.Context, db *gorm.DB, runID uint, commit string, resuming bool) error {
+func pinCommit(ctx context.Context, db *gorm.DB, runID uint, commit string, resuming bool, policy RetryPolicy) error {
 	if resuming {
 		var pinned string
-		if err := db.WithContext(ctx).Raw(`SELECT commit_sha FROM import_runs WHERE id = ?`, runID).Scan(&pinned).Error; err != nil {
+		err := retry(ctx, policy, isTransientDB, func() error {
+			return db.WithContext(ctx).Raw(`SELECT commit_sha FROM import_runs WHERE id = ?`, runID).Scan(&pinned).Error
+		})
+		if err != nil {
 			return fmt.Errorf("read run commit: %w", err)
 		}
 		if pinned != "" && pinned != commit {
 			return fmt.Errorf("upstream moved from %s to %s since run %d started; start a new run instead of resuming", pinned, commit, runID)
 		}
 	}
-	if err := db.WithContext(ctx).Exec(`UPDATE import_runs SET commit_sha = ? WHERE id = ?`, commit, runID).Error; err != nil {
+	err := retry(ctx, policy, isTransientDB, func() error {
+		return db.WithContext(ctx).Exec(`UPDATE import_runs SET commit_sha = ? WHERE id = ?`, commit, runID).Error
+	})
+	if err != nil {
 		return fmt.Errorf("store run commit: %w", err)
 	}
 	return nil

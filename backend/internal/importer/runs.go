@@ -19,7 +19,7 @@ type RunSummary struct {
 	ID            uint       `json:"id"`
 	Source        string     `json:"source"`
 	Mode          Mode       `json:"mode"`
-	Status        string     `json:"status"`
+	Status        RunStatus  `json:"status"`
 	Commit        string     `json:"commit"`
 	Error         string     `json:"error"`
 	StartedAt     time.Time  `json:"started_at"`

@@ -44,6 +44,17 @@ func retry(ctx context.Context, p RetryPolicy, transient func(error) bool, fn fu
 	return err
 }
 
+// retryDB runs a database call under the policy and returns its value.
+func retryDB[T any](ctx context.Context, p RetryPolicy, fn func() (T, error)) (T, error) {
+	var out T
+	err := retry(ctx, p, isTransientDB, func() error {
+		var e error
+		out, e = fn()
+		return e
+	})
+	return out, err
+}
+
 // isTransientDB recognises database failures that usually pass by themselves: lost or
 // refused connections, restarts, deadlocks, serialization failures, connection limits.
 func isTransientDB(err error) bool {

@@ -30,7 +30,7 @@ func TestRunStore_AdminsCanReadEachRunsStoredReport(t *testing.T) {
 		assert.Equal(t, dry.RunID, runs[1].ID)
 		assert.Equal(t, "se-deadlines", runs[0].Source)
 		assert.Equal(t, importer.ModeApply, runs[0].Mode)
-		assert.Equal(t, "succeeded", runs[0].Status)
+		assert.Equal(t, importer.RunSucceeded, runs[0].Status)
 		assert.Equal(t, applied.Commit, runs[0].Commit)
 		assert.Equal(t, 1, runs[0].Created)
 		assert.Equal(t, 1, runs[0].HeldForReview)

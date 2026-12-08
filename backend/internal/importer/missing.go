@@ -91,7 +91,7 @@ func canTrustAbsence(report Report) bool {
 // Nothing is deleted or hidden: only the provenance state changes. Rejected or
 // removed Events are skipped. Dry run reports what would be flagged and writes nothing.
 func syncMissing(ctx context.Context, db *gorm.DB, run runContext, report *Report) error {
-	rows, err := loadProvenance(ctx, db, run.src.ID)
+	rows, err := retryDB(ctx, run.retry, func() ([]provenance, error) { return loadProvenance(ctx, db, run.src.ID) })
 	if err != nil {
 		return err
 	}
