@@ -502,6 +502,16 @@
       "crashRetry": "Erneut versuchen"
     },
     "importRuns": {
+      "outcome_created": "Erstellt",
+      "outcome_unchanged": "Unverändert",
+      "outcome_updated": "Aktualisiert",
+      "outcome_conflict": "Konflikt",
+      "outcome_duplicate_review": "Mögliches Duplikat",
+      "outcome_held_for_review": "In Prüfung",
+      "outcome_skipped": "Übersprungen",
+      "outcome_failed": "Fehlgeschlagen",
+      "mode_dry-run": "Probelauf",
+      "mode_apply": "Anwendung",
       "title": "Importläufe",
       "backLink": "← Zurück zum Dashboard",
       "loading": "Importläufe werden geladen…",

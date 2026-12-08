@@ -502,6 +502,16 @@
       "crashRetry": "Tentar novamente"
     },
     "importRuns": {
+      "outcome_created": "Criado",
+      "outcome_unchanged": "Sem mudança",
+      "outcome_updated": "Atualizado",
+      "outcome_conflict": "Conflito",
+      "outcome_duplicate_review": "Possível duplicata",
+      "outcome_held_for_review": "Em revisão",
+      "outcome_skipped": "Ignorado",
+      "outcome_failed": "Falhou",
+      "mode_dry-run": "Simulação",
+      "mode_apply": "Aplicação",
       "title": "Execuções de importação",
       "backLink": "← Voltar ao painel",
       "loading": "Carregando execuções…",

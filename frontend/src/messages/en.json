@@ -502,6 +502,16 @@
       "crashRetry": "Try again"
     },
     "importRuns": {
+      "outcome_created": "Created",
+      "outcome_unchanged": "Unchanged",
+      "outcome_updated": "Updated",
+      "outcome_conflict": "Conflict",
+      "outcome_duplicate_review": "Possible duplicate",
+      "outcome_held_for_review": "Held for review",
+      "outcome_skipped": "Skipped",
+      "outcome_failed": "Failed",
+      "mode_dry-run": "Dry run",
+      "mode_apply": "Apply",
       "title": "Import runs",
       "backLink": "← Back to Dashboard",
       "loading": "Loading import runs…",

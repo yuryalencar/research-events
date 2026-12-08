@@ -95,7 +95,7 @@ function RunCard({ run, isOpen, isLoadingReport, report, onToggle }: RunCardProp
         </span>
         <Badge>{t(STATUS_KEYS[run.status])}</Badge>
         <span className="text-xs text-muted-foreground">
-          {t("modeLabel")}: {run.mode} · {t("startedLabel")}: {new Date(run.started_at).toLocaleString()}
+          {t("modeLabel")}: {t(`mode_${run.mode}`)} · {t("startedLabel")}: {new Date(run.started_at).toLocaleString()}
         </span>
       </div>
       {run.commit && (
@@ -130,6 +130,8 @@ function RunCard({ run, isOpen, isLoadingReport, report, onToggle }: RunCardProp
   )
 }
 
+const OUTCOMES: ReadonlySet<string> = new Set(["created", "unchanged", "updated", "conflict", "duplicate_review", "held_for_review", "skipped", "failed"])
+
 function ReportView({ report }: ReportViewProps): JSX.Element {
   const t = useTranslations("manage.importRuns")
   const data = report.report
@@ -147,7 +149,7 @@ function ReportView({ report }: ReportViewProps): JSX.Element {
       <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
         {data.records.map((record, index) => (
           <li key={`${record.name}-${index}`}>
-            <span className="font-medium text-foreground">{record.name}</span> · {record.outcome}
+            <span className="font-medium text-foreground">{record.name}</span> · {OUTCOMES.has(record.outcome) ? t(`outcome_${record.outcome}`) : record.outcome}
             {record.reason ? ` (${record.reason})` : ""}
           </li>
         ))}
