@@ -55,33 +55,60 @@ func payloadChecksum(rec Record) string {
 
 // --- Matching ---
 
+// suspicion is an existing Event an upstream record might be the same conference as.
+// It is only ever reported: the record gets its own pending Event and an admin decides.
+type suspicion struct {
+	Kind  string // reviewDuplicate or reviewURLChange
+	Event model.Event
+}
+
+const (
+	reviewDuplicate = "duplicate"  // looks like a manual Submission
+	reviewURLChange = "url_change" // looks like this Source's own Event under another website
+)
+
+// describe names the other record so an admin can find it.
+func (s suspicion) describe() string {
+	return fmt.Sprintf("%s (event #%d, %s)", s.Event.Name, s.Event.ID, s.Event.WebsiteURL)
+}
+
+// reason tells an admin why the record waits.
+func (s suspicion) reason() string {
+	if s.Kind == reviewURLChange {
+		return "same name and year as an Event imported under another website (possible URL change): " + s.describe()
+	}
+	return "likely duplicate of a manually submitted Event: " + s.describe()
+}
+
 // findMatch looks for the Event an upstream record was already imported as, within
 // the same Source only (a Submission or another Source's Event is never a match).
 // Stages, in order:
 //  1. the stored source key (provenance), which survives admin edits to name or website;
 //  2. the exact canonical website, within the same year (one website can host several
-//     years, and those are different conferences);
-//  3. the exact normalised name and year. This stage never matches: a same-named
-//     Event with another website might be a rename or a different conference, so it
-//     is only returned as `possible` for the report (admin approval is a later ticket).
+//     years, and those are different conferences).
 //
-// A fuzzy match is never applied. Removed (rejected or soft-deleted) Events still
-// match, so an admin's decision survives re-runs.
-func findMatch(ctx context.Context, db *gorm.DB, src sourceRow, rec Record) (found *model.Event, possible string, err error) {
+// Nothing else is ever a match. Without one, the record is a new Event, and findMatch
+// reports what it might be a duplicate of, for an admin to decide:
+//   - url_change: the same name and year from this Source under another website;
+//   - duplicate: a live manual Submission of the same year with the same name or website.
+//
+// Removed (rejected or soft-deleted) Events still match, so an admin's decision
+// survives re-runs.
+func findMatch(ctx context.Context, db *gorm.DB, src sourceRow, rec Record) (found *model.Event, suspect *suspicion, err error) {
 	var byKey []model.Event
 	err = db.WithContext(ctx).Unscoped().Preload("Topics").
 		Joins("JOIN import_records ir ON ir.event_id = events.id").
 		Where("ir.source_id = ? AND ir.source_key = ?", src.ID, rec.SourceKey).
 		Find(&byKey).Error
 	if err != nil || len(byKey) > 0 {
-		return firstOf(byKey), "", err
+		return firstOf(byKey), nil, err
 	}
 
 	var sameYear []model.Event
 	err = db.WithContext(ctx).Unscoped().Preload("Topics").
 		Where("source_id = ? AND year = ?", src.ID, rec.Year).Find(&sameYear).Error
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	var byURL []model.Event
 	for _, e := range sameYear {
@@ -90,14 +117,27 @@ func findMatch(ctx context.Context, db *gorm.DB, src sourceRow, rec Record) (fou
 		}
 	}
 	if len(byURL) > 0 {
-		return preferLive(byURL), "", nil
+		return preferLive(byURL), nil, nil
 	}
 	for _, e := range sameYear {
 		if !isRemoved(e) && normalisedName(e.Name) == normalisedName(rec.Name) {
-			return nil, fmt.Sprintf("%s (event #%d, %s)", e.Name, e.ID, e.WebsiteURL), nil
+			return nil, &suspicion{reviewURLChange, e}, nil
 		}
 	}
-	return nil, "", nil
+
+	var manual []model.Event
+	err = db.WithContext(ctx).
+		Where("source_id IS NULL AND year = ? AND status <> ?", rec.Year, model.EventStatusRejected).
+		Order("id").Find(&manual).Error // soft-deleted rows are excluded by GORM
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, e := range manual {
+		if normalisedName(e.Name) == normalisedName(rec.Name) || canonicalURL(e.WebsiteURL) == canonicalURL(rec.WebsiteURL) {
+			return nil, &suspicion{reviewDuplicate, e}, nil
+		}
+	}
+	return nil, nil, nil
 }
 
 func firstOf(rows []model.Event) *model.Event {

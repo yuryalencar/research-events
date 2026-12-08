@@ -11,10 +11,11 @@ import (
 type Outcome string
 
 const (
-	OutcomeCreated   Outcome = "created"   // in dry run: would be created
-	OutcomeUnchanged Outcome = "unchanged" // already imported with identical data
-	OutcomeUpdated   Outcome = "updated"   // importer-owned fields changed (applied from upstream)
-	OutcomeConflict  Outcome = "conflict"  // changed upstream and by an admin; the admin's value is kept
+	OutcomeCreated   Outcome = "created"          // in dry run: would be created
+	OutcomeUnchanged Outcome = "unchanged"        // already imported with identical data
+	OutcomeUpdated   Outcome = "updated"          // importer-owned fields changed (applied from upstream)
+	OutcomeConflict  Outcome = "conflict"         // changed upstream and by an admin; the admin's value is kept
+	OutcomeDuplicate Outcome = "duplicate_review" // may duplicate another Event: pending until an admin decides
 	OutcomeHeld      Outcome = "held_for_review"
 	OutcomeSkipped   Outcome = "skipped"
 	OutcomeFailed    Outcome = "failed"
@@ -30,6 +31,8 @@ type RecordReport struct {
 	// PossibleMatch names an existing Event that looks like this record but was not
 	// matched by key or website. It is only reported, never merged.
 	PossibleMatch string `json:"possible_match,omitempty"`
+	// MatchKind says what the possible match is: "duplicate" or "url_change".
+	MatchKind string `json:"match_kind,omitempty"`
 
 	// Fields an update changed, and fields left in conflict (updated/conflict outcomes).
 	UpdatedFields  []string `json:"updated_fields,omitempty"`
@@ -63,7 +66,10 @@ type Report struct {
 	Unchanged     int       `json:"unchanged"`
 	Conflicts     int       `json:"conflicts"`
 	HeldForReview int       `json:"held_for_review"`
-	Skipped       int       `json:"skipped"`
+	// Duplicates counts records waiting for an admin because they may duplicate an
+	// existing Event (or be its URL change); they are not part of HeldForReview.
+	Duplicates int `json:"duplicates"`
+	Skipped    int `json:"skipped"`
 	// OutOfScope counts journals and workshops; they are also part of Skipped.
 	OutOfScope int `json:"out_of_scope"`
 	// HeldByReason counts held records per reason code. A record held for
@@ -85,6 +91,8 @@ func (r *Report) add(rec RecordReport) {
 		r.Unchanged++
 	case OutcomeConflict:
 		r.Conflicts++
+	case OutcomeDuplicate:
+		r.Duplicates++
 	case OutcomeHeld:
 		r.HeldForReview++
 		if r.HeldByReason == nil {
@@ -107,8 +115,8 @@ func (r *Report) add(rec RecordReport) {
 func (r Report) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Import run #%d (%s, %s) @ commit %s\n", r.RunID, r.Source, r.Mode, r.Commit)
-	fmt.Fprintf(&b, "discovered=%d created=%d updated=%d unchanged=%d conflicts=%d held_for_review=%d skipped=%d out_of_scope=%d failed=%d\n",
-		r.Discovered, r.Created, r.Updated, r.Unchanged, r.Conflicts, r.HeldForReview, r.Skipped, r.OutOfScope, r.Failed)
+	fmt.Fprintf(&b, "discovered=%d created=%d updated=%d unchanged=%d conflicts=%d duplicates=%d held_for_review=%d skipped=%d out_of_scope=%d failed=%d\n",
+		r.Discovered, r.Created, r.Updated, r.Unchanged, r.Conflicts, r.Duplicates, r.HeldForReview, r.Skipped, r.OutOfScope, r.Failed)
 	if len(r.HeldByReason) > 0 {
 		codes := make([]string, 0, len(r.HeldByReason))
 		for code := range r.HeldByReason {
@@ -130,7 +138,7 @@ func (r Report) Text() string {
 		}
 		b.WriteString("\n")
 		if rec.PossibleMatch != "" {
-			fmt.Fprintf(&b, "      possible match (not merged): %s\n", rec.PossibleMatch)
+			fmt.Fprintf(&b, "      %s match (not merged): %s\n", rec.MatchKind, rec.PossibleMatch)
 		}
 		if rec.StartDate != "" {
 			fmt.Fprintf(&b, "      dates: %s to %s", rec.StartDate, rec.EndDate)

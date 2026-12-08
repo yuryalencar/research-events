@@ -61,7 +61,7 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 	src := run.src
 	var result placement
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		found, possible, err := findMatch(ctx, tx, src, c.Record)
+		found, suspect, err := findMatch(ctx, tx, src, c.Record)
 		if err != nil {
 			return err
 		}
@@ -71,7 +71,13 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 				return err
 			}
 			if isRemoved(*found) {
-				return nil // an admin's rejection or removal is final: nothing is synced
+				return resolveReviews(ctx, tx, found.ID, nil) // an admin's rejection or removal is final: nothing is synced
+			}
+			if found.Status != model.EventStatusPending {
+				// An admin approved it, so any open review of it is decided.
+				if err := resolveReviews(ctx, tx, found.ID, nil); err != nil {
+					return err
+				}
 			}
 			plan, err := planFor(ctx, tx, *found, src.SystemUserID, c)
 			if err != nil {
@@ -89,6 +95,12 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 			return err
 		}
 
+		// A likely duplicate is never published without an admin (ADR 0001): it is
+		// created pending, with the other record named in its review.
+		status := model.EventStatusApproved
+		if suspect != nil {
+			status = model.EventStatusPending
+		}
 		event := model.Event{
 			Name:            c.Record.Name,
 			FullName:        c.Record.FullName,
@@ -101,7 +113,7 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 			StartDate:       c.Date.Start,
 			EndDate:         c.Date.End,
 			WebsiteURL:      c.Record.WebsiteURL,
-			Status:          model.EventStatusApproved,
+			Status:          status,
 			Year:            c.Record.Year,
 			Tier:            model.EventTierUnranked,
 			SourceID:        &src.ID,
@@ -113,14 +125,25 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 		if err := tx.Omit("Topics.*").Create(&event).Error; err != nil {
 			return err
 		}
-		result = placement{event: &event, created: true, possible: possible}
-		if err := tx.Create(&model.AuditLog{
+		result = placement{event: &event, created: true, suspect: suspect}
+		created := model.AuditLog{
 			EntityType:  model.AuditEntityEvent,
 			EntityID:    event.ID,
 			Action:      model.AuditActionCreated,
 			ChangedByID: src.SystemUserID,
-		}).Error; err != nil {
+		}
+		if suspect != nil {
+			reason := suspect.reason()
+			created.Reason = &reason
+		}
+		if err := tx.Create(&created).Error; err != nil {
 			return err
+		}
+		if suspect != nil {
+			if err := tx.Exec(`INSERT INTO import_reviews (source_id, event_id, related_event_id, run_id, kind, reason)
+				VALUES (?, ?, ?, ?, ?, ?)`, src.ID, event.ID, suspect.Event.ID, run.runID, suspect.Kind, suspect.reason()).Error; err != nil {
+				return err
+			}
 		}
 		if err := createDeadlines(tx, src, event.ID, c.Deadlines); err != nil {
 			return err
@@ -199,10 +222,10 @@ func resolveHeld(tx *gorm.DB, src sourceRow, rec Record) error {
 // placement is what importEvent did with a candidate: it either created a new
 // Event (created) or found the conference already imported (event, created=false).
 type placement struct {
-	event    *model.Event
-	created  bool
-	possible string // a same-named Event that was not matched (reported only)
-	sync     syncPlan
+	event   *model.Event
+	created bool
+	suspect *suspicion // an existing Event this one may duplicate (created pending, never merged)
+	sync    syncPlan
 }
 
 // runContext is what stays fixed for a whole run: the Source row, its Topic
@@ -282,4 +305,12 @@ func holdsActive(rows []model.Event) bool {
 		}
 	}
 	return false
+}
+
+// resolveReviews closes the open review of an Event once an admin has decided it
+// (approved or rejected it, or approved its match). by is nil when the decision was
+// seen in the Event's status rather than made through ApproveMatch.
+func resolveReviews(ctx context.Context, tx *gorm.DB, eventID uint, by *uint) error {
+	return tx.WithContext(ctx).Exec(`UPDATE import_reviews SET resolved_at = NOW(), resolved_by_id = ?, updated_at = NOW()
+		WHERE event_id = ? AND resolved_at IS NULL`, by, eventID).Error
 }

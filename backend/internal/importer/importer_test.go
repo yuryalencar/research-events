@@ -1372,23 +1372,6 @@ func TestRun_Apply_SameWebsiteInADifferentYearIsADifferentConference(t *testing.
 	assert.Len(t, loadEvents(t, tx, "ICSE"), 2)
 }
 
-func TestRun_Apply_NameAndYearMatchWithADifferentWebsiteIsReportedNeverMerged(t *testing.T) {
-	// Match order, step 3 and "a fuzzy match is only reported": no URL match means a new Event, with the possible match named.
-	tx := beginTx(t)
-	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
-	require.NoError(t, err)
-	require.NoError(t, tx.Exec(`DELETE FROM import_records`).Error)
-	moved := strings.Replace(cleanConference, "https://conf.researchr.org/home/icse-2026", "https://icse2026.example.org", 1)
-
-	report, err := runApply(t, tx, newFixtureRepo(t, moved), rio)
-
-	require.NoError(t, err)
-	assert.Equal(t, 1, report.Created)
-	require.Len(t, report.Records, 1)
-	assert.Contains(t, report.Records[0].PossibleMatch, "ICSE")
-	assert.Len(t, loadEvents(t, tx, "ICSE"), 2)
-}
-
 func TestRun_Apply_SourceKeyMatchBeatsAnotherEventHoldingTheSameWebsite(t *testing.T) {
 	// Order matters: provenance (step 1) is consulted before the URL (step 2).
 	tx := beginTx(t)
@@ -1803,4 +1786,208 @@ func TestRun_Apply_FieldAndDeadlineChangesInOneRunWriteOneEventAuditEntry(t *tes
 	var updates int64
 	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'event' AND entity_id = ? AND action = 'updated'`, importedID(t, tx)).Scan(&updates).Error)
 	assert.Equal(t, int64(1), updates)
+}
+
+// --- Duplicates and URL-change matching (#14) ---
+
+// insertManual adds a manually submitted Event (no Source), as the public form would.
+func insertManual(t *testing.T, tx *gorm.DB, name string, year int, website, status string) uint {
+	t.Helper()
+	var id uint
+	require.NoError(t, tx.Raw(`INSERT INTO events (name, slug, country, city, latitude, longitude, start_date, end_date, website_url, status, year, created_by_id, last_updated_by_id)
+		SELECT ?, ?, 'Brazil', 'Rio de Janeiro', -22.9, -43.2, '2026-04-12', '2026-04-18', ?, ?, ?, system_user_id, system_user_id
+		FROM sources WHERE key = 'se-deadlines' RETURNING id`,
+		name, strings.ToLower(name)+"-manual", website, status, year).Scan(&id).Error)
+	return id
+}
+
+type reviewRow struct {
+	ID, EventID, RelatedEventID uint
+	Kind, Reason                string
+	ResolvedAt                  *time.Time
+}
+
+func loadReviews(t *testing.T, tx *gorm.DB) []reviewRow {
+	t.Helper()
+	var rows []reviewRow
+	require.NoError(t, tx.Raw(`SELECT id, event_id, related_event_id, kind, reason, resolved_at FROM import_reviews ORDER BY id`).Scan(&rows).Error)
+	return rows
+}
+
+func TestRun_Apply_LikelyDuplicateOfAManualEventIsReportedNotMergedAndWaitsPending(t *testing.T) {
+	cases := map[string]struct{ name, website string }{
+		"same name and year, other website": {"ICSE", "https://other.example.org/icse"},
+		"same website and year, other name": {"Intl Conf SE", "https://conf.researchr.org/home/icse-2026/"},
+	}
+	for label, tc := range cases {
+		t.Run(label, func(t *testing.T) {
+			tx := beginTx(t)
+			manual := insertManual(t, tx, tc.name, 2026, tc.website, "approved")
+
+			report, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+
+			require.NoError(t, err)
+			assert.Equal(t, 1, report.Duplicates)
+			assert.Equal(t, 0, report.Created)
+			require.Len(t, report.Records, 1)
+			assert.Equal(t, importer.OutcomeDuplicate, report.Records[0].Outcome)
+			assert.Contains(t, report.Records[0].PossibleMatch, fmt.Sprintf("#%d", manual))
+			assert.Contains(t, report.Records[0].PossibleMatch, tc.name)
+
+			var imported uint
+			require.NoError(t, tx.Raw(`SELECT id FROM events WHERE source_id IS NOT NULL`).Scan(&imported).Error)
+			var status string
+			require.NoError(t, tx.Raw(`SELECT status FROM events WHERE id = ?`, imported).Scan(&status).Error)
+			assert.Equal(t, "pending", status)
+			var manualRow struct{ Name, WebsiteURL, Status string }
+			require.NoError(t, tx.Raw(`SELECT name, website_url, status FROM events WHERE id = ?`, manual).Scan(&manualRow).Error)
+			assert.Equal(t, tc.name, manualRow.Name, "the manual Event is never overwritten")
+			assert.Equal(t, tc.website, manualRow.WebsiteURL)
+			assert.Equal(t, "approved", manualRow.Status)
+
+			reviews := loadReviews(t, tx)
+			require.Len(t, reviews, 1)
+			assert.Equal(t, "duplicate", reviews[0].Kind)
+			assert.Equal(t, imported, reviews[0].EventID)
+			assert.Equal(t, manual, reviews[0].RelatedEventID)
+			assert.Nil(t, reviews[0].ResolvedAt)
+		})
+	}
+}
+
+func TestRun_Apply_RerunKeepsTheDuplicateAwaitingAnAdminAndChangesNothing(t *testing.T) {
+	tx := beginTx(t)
+	insertManual(t, tx, "ICSE", 2026, "https://other.example.org/icse", "approved")
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	events, reviews := count(t, tx, "events"), count(t, tx, "import_reviews")
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, events, count(t, tx, "events"))
+	assert.Equal(t, reviews, count(t, tx, "import_reviews"))
+	var pending int64
+	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM events WHERE source_id IS NOT NULL AND status = 'pending'`).Scan(&pending).Error)
+	assert.Equal(t, int64(1), pending, "the importer never approves it")
+}
+
+func TestRun_Apply_DuplicateReviewClosesOnceAnAdminDecidesTheEvent(t *testing.T) {
+	tx := beginTx(t)
+	insertManual(t, tx, "ICSE", 2026, "https://other.example.org/icse", "approved")
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET status = 'approved' WHERE source_id IS NOT NULL`).Error)
+
+	_, err = runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	reviews := loadReviews(t, tx)
+	require.Len(t, reviews, 1)
+	assert.NotNil(t, reviews[0].ResolvedAt)
+}
+
+func TestRun_DryRun_ReportsTheDuplicateAndWritesNothing(t *testing.T) {
+	tx := beginTx(t)
+	insertManual(t, tx, "ICSE", 2026, "https://other.example.org/icse", "pending")
+	events := count(t, tx, "events")
+
+	report, err := runDry(t, tx, newFixtureRepo(t, cleanConference), rio, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Duplicates)
+	assert.Equal(t, events, count(t, tx, "events"))
+	assert.Zero(t, count(t, tx, "import_reviews"))
+}
+
+func TestRun_Apply_ManualEventsThatAreNotLikelyDuplicatesDoNotHoldTheRecord(t *testing.T) {
+	cases := map[string]func(t *testing.T, tx *gorm.DB){
+		"another year": func(t *testing.T, tx *gorm.DB) {
+			insertManual(t, tx, "ICSE", 2027, "https://conf.researchr.org/home/icse-2026", "approved")
+		},
+		"rejected": func(t *testing.T, tx *gorm.DB) {
+			insertManual(t, tx, "ICSE", 2026, "https://x.example.org", "rejected")
+		},
+		"different event": func(t *testing.T, tx *gorm.DB) {
+			insertManual(t, tx, "FSE", 2026, "https://fse.example.org", "approved")
+		},
+	}
+	for label, setup := range cases {
+		t.Run(label, func(t *testing.T) {
+			tx := beginTx(t)
+			setup(t, tx)
+
+			report, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+
+			require.NoError(t, err)
+			assert.Equal(t, 1, report.Created)
+			assert.Equal(t, 0, report.Duplicates)
+		})
+	}
+}
+
+// urlChanged is cleanConference after upstream moved the website.
+func urlChanged() string {
+	return strings.Replace(cleanConference, "https://conf.researchr.org/home/icse-2026", "https://icse2026.example.org", 1)
+}
+
+func TestRun_Apply_ChangedUpstreamURLIsNotAutoMatchedAndWaitsForAdminApproval(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	old := importedID(t, tx)
+
+	report, err := runApply(t, tx, newFixtureRepo(t, urlChanged()), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 1, report.Duplicates)
+	assert.Equal(t, "url_change", report.Records[0].MatchKind)
+	assert.Contains(t, report.Records[0].PossibleMatch, fmt.Sprintf("#%d", old))
+	rows := loadEvents(t, tx, "ICSE")
+	require.Len(t, rows, 2)
+	assert.Equal(t, "https://conf.researchr.org/home/icse-2026", rows[0].WebsiteURL, "old Event untouched")
+	assert.Equal(t, "approved", rows[0].Status)
+	assert.Equal(t, "pending", rows[1].Status)
+	reviews := loadReviews(t, tx)
+	require.Len(t, reviews, 1)
+	assert.Equal(t, "url_change", reviews[0].Kind)
+	assert.Equal(t, old, reviews[0].RelatedEventID)
+}
+
+func TestApproveMatch_AppliesTheURLChangeToTheOldEventOnTheNextRun(t *testing.T) {
+	tx := beginTx(t)
+	_, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+	require.NoError(t, err)
+	old := importedID(t, tx)
+	repo := newFixtureRepo(t, urlChanged())
+	_, err = runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	var admin uint
+	require.NoError(t, tx.Raw(`SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1`).Scan(&admin).Error)
+	if admin == 0 {
+		require.NoError(t, tx.Raw(`SELECT system_user_id FROM sources WHERE key = 'se-deadlines'`).Scan(&admin).Error)
+	}
+
+	require.NoError(t, importer.ApproveMatch(context.Background(), tx, loadReviews(t, tx)[0].ID, admin))
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Created)
+	assert.Equal(t, 1, report.Updated)
+	var website, status string
+	require.NoError(t, tx.Raw(`SELECT website_url, status FROM events WHERE id = ?`, old).Row().Scan(&website, &status))
+	assert.Equal(t, "https://icse2026.example.org", website)
+	assert.Equal(t, "approved", status)
+	rows := loadEvents(t, tx, "ICSE")
+	require.Len(t, rows, 2)
+	assert.Equal(t, "rejected", rows[1].Status, "the pending duplicate is retired")
+	reviews := loadReviews(t, tx)
+	assert.NotNil(t, reviews[0].ResolvedAt)
+	var audits int64
+	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'event' AND entity_id = ? AND action = 'rejected' AND changed_by_id = ?`, rows[1].ID, admin).Scan(&audits).Error)
+	assert.Equal(t, int64(1), audits)
 }

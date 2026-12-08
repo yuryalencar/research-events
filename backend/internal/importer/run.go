@@ -227,7 +227,7 @@ func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error) er
 // Only a cancelled context is returned as an error.
 func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *RecordReport) error {
 	var existing *model.Event
-	var possible string
+	var suspect *suspicion
 	var plan syncPlan
 	var err error
 	if run.mode == ModeApply {
@@ -238,21 +238,22 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		if !p.created {
 			existing = p.event
 		}
-		possible, plan = p.possible, p.sync
+		suspect, plan = p.suspect, p.sync
 	} else {
-		existing, possible, err = findMatch(ctx, db, run.src, c.Record)
+		existing, suspect, err = findMatch(ctx, db, run.src, c.Record)
 		if err == nil && existing != nil && !isRemoved(*existing) {
 			plan, err = planFor(ctx, db, *existing, run.src.SystemUserID, c) // dry run: report what would happen
 		}
-	}
-	if existing == nil {
-		rec.PossibleMatch = possible
 	}
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case err != nil:
 		rec.Outcome, rec.Reason = OutcomeFailed, fmt.Sprintf("could not create event: %v", err)
+	case existing == nil && suspect != nil:
+		// Created pending (apply) or would be (dry run): never merged, never published.
+		rec.Outcome, rec.Reason = OutcomeDuplicate, suspect.reason()
+		rec.PossibleMatch, rec.MatchKind = suspect.describe(), suspect.Kind
 	case existing != nil && isRemoved(*existing):
 		rec.Outcome, rec.Reason = OutcomeSkipped, "previously imported, then rejected or removed by an admin (not re-created)"
 	case existing != nil:
