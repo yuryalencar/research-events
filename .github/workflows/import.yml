@@ -1,0 +1,68 @@
+name: Import events
+
+# Runs the se-deadlines importer against production, daily and on demand.
+# Free alternative to a Render Cron Job. See docs/operations/importer.md.
+on:
+  schedule:
+    - cron: "0 5 * * *" # daily, 05:00 UTC (scheduled workflows run from the default branch)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run reports only; apply writes Events"
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+      geocode:
+        description: "Call Nominatim on geocoder cache misses"
+        type: boolean
+        default: false
+
+# One import at a time; a second run waits instead of racing the first.
+concurrency:
+  group: import
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ENV: production
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      NOMINATIM_USER_AGENT: ${{ secrets.NOMINATIM_USER_AGENT }}
+      # Empty until upstream written permission is recorded: the production gate
+      # then refuses every apply (CheckApplyAllowed).
+      IMPORT_PERMISSION_REF: ${{ secrets.IMPORT_PERMISSION_REF }}
+      # Inputs go through env, never straight into the shell script.
+      INPUT_MODE: ${{ inputs.mode }}
+      INPUT_GEOCODE: ${{ inputs.geocode }}
+    steps:
+      # A scheduled run has nothing to do until permission is recorded; stay
+      # quiet instead of failing red every day. Manual runs still hit the gate.
+      - name: Skip scheduled run until permission is recorded
+        if: github.event_name == 'schedule' && env.IMPORT_PERMISSION_REF == ''
+        run: echo "::notice::Scheduled import skipped: IMPORT_PERMISSION_REF is not set."
+
+      - uses: actions/checkout@v4
+        if: github.event_name != 'schedule' || env.IMPORT_PERMISSION_REF != ''
+      - uses: actions/setup-go@v5
+        if: github.event_name != 'schedule' || env.IMPORT_PERMISSION_REF != ''
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Run importer
+        if: github.event_name != 'schedule' || env.IMPORT_PERMISSION_REF != ''
+        working-directory: backend
+        run: |
+          go build -o bin/import ./cmd/import
+          # Scheduled runs apply with geocoding; manual runs follow the inputs.
+          args=""
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$INPUT_MODE" = "apply" ]; then args="-apply"; fi
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$INPUT_GEOCODE" = "true" ]; then args="$args -geocode"; fi
+          echo "Running: import $args"
+          # shellcheck disable=SC2086
+          ./bin/import $args | tee -a "$GITHUB_STEP_SUMMARY"
