@@ -16,13 +16,14 @@ import (
 
 type fakeImportReviews struct {
 	open     []importer.OpenReview
+	openErr  error
 	missing  []importer.MissingEvent
 	err      error
 	approved [2]uint
 }
 
 func (f *fakeImportReviews) ListOpen(context.Context) ([]importer.OpenReview, error) {
-	return f.open, nil
+	return f.open, f.openErr
 }
 
 func (f *fakeImportReviews) ListMissing(context.Context) ([]importer.MissingEvent, error) {
