@@ -44,7 +44,8 @@
     "TOPIC_UNCHANGED": "O tópico já tem este nome.",
     "TOPIC_ALREADY_RETIRED": "Este tópico já está aposentado.",
     "IMPORT_REVIEW_NOT_FOUND": "Esta revisão de importação não existe mais ou já foi resolvida.",
-    "IMPORT_CONFLICT_NOT_FOUND": "Este conflito de importação não existe mais ou já foi resolvido."
+    "IMPORT_CONFLICT_NOT_FOUND": "Este conflito de importação não existe mais ou já foi resolvido.",
+    "IMPORT_RUN_NOT_FOUND": "Esta execução de importação não existe mais."
   },
   "home": {
     "loadingStep1": "Carregando eventos…",
@@ -323,7 +324,8 @@
       "errorLoad": "Falha ao carregar eventos. Tente novamente.",
       "manageUsersLink": "Gerenciar Usuários",
       "manageTopicsLink": "Gerenciar Tópicos",
-      "manageImportReviewsLink": "Revisões de importação"
+      "manageImportReviewsLink": "Revisões de importação",
+      "manageImportRunsLink": "Execuções de importação"
     },
     "review": {
       "stepIndicator": "Passo {current} de {total}",
@@ -497,6 +499,38 @@
       "retireConfirmButton": "Aposentar tópico",
       "nameHint": "O slug é gerado a partir do nome e nunca muda ao renomear.",
       "crashMessage": "Algo deu errado ao carregar os tópicos.",
+      "crashRetry": "Tentar novamente"
+    },
+    "importRuns": {
+      "title": "Execuções de importação",
+      "backLink": "← Voltar ao painel",
+      "loading": "Carregando execuções…",
+      "errorLoad": "Falha ao carregar as execuções. Tente novamente.",
+      "empty": "Nenhuma importação foi executada ainda.",
+      "statusSucceeded": "Concluída",
+      "statusFailed": "Falhou",
+      "statusRunning": "Em andamento",
+      "modeLabel": "Modo",
+      "commitLabel": "Commit",
+      "startedLabel": "Início",
+      "discoveredLabel": "Encontrados",
+      "createdLabel": "Criados",
+      "updatedLabel": "Atualizados",
+      "heldLabel": "Em revisão",
+      "failedLabel": "Falhas",
+      "viewReport": "Ver relatório",
+      "hideReport": "Ocultar relatório",
+      "loadingReport": "Carregando relatório…",
+      "reportTitle": "Relatório",
+      "reportNoData": "Esta execução não guardou relatório.",
+      "errorLabel": "Erro",
+      "recordsTitle": "Registros",
+      "unchangedLabel": "Sem mudança",
+      "conflictsLabel": "Conflitos",
+      "duplicatesLabel": "Duplicatas",
+      "skippedLabel": "Ignorados",
+      "missingLabel": "Ausentes na origem",
+      "crashMessage": "Algo deu errado ao carregar as execuções.",
       "crashRetry": "Tentar novamente"
     },
     "importReviews": {

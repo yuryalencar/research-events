@@ -44,7 +44,8 @@
     "TOPIC_UNCHANGED": "The topic already has this name.",
     "TOPIC_ALREADY_RETIRED": "This topic is already retired.",
     "IMPORT_REVIEW_NOT_FOUND": "This import review no longer exists or was already resolved.",
-    "IMPORT_CONFLICT_NOT_FOUND": "This import conflict no longer exists or was already resolved."
+    "IMPORT_CONFLICT_NOT_FOUND": "This import conflict no longer exists or was already resolved.",
+    "IMPORT_RUN_NOT_FOUND": "This import run no longer exists."
   },
   "home": {
     "loadingStep1": "Loading events…",
@@ -323,7 +324,8 @@
       "errorLoad": "Failed to load events. Try again.",
       "manageUsersLink": "Manage Users",
       "manageTopicsLink": "Manage Topics",
-      "manageImportReviewsLink": "Import reviews"
+      "manageImportReviewsLink": "Import reviews",
+      "manageImportRunsLink": "Import runs"
     },
     "review": {
       "stepIndicator": "Step {current} of {total}",
@@ -497,6 +499,38 @@
       "retireConfirmButton": "Retire topic",
       "nameHint": "The slug is generated from the name and never changes when you rename.",
       "crashMessage": "Something went wrong loading topics.",
+      "crashRetry": "Try again"
+    },
+    "importRuns": {
+      "title": "Import runs",
+      "backLink": "← Back to Dashboard",
+      "loading": "Loading import runs…",
+      "errorLoad": "Failed to load import runs. Try again.",
+      "empty": "No import has run yet.",
+      "statusSucceeded": "Succeeded",
+      "statusFailed": "Failed",
+      "statusRunning": "Running",
+      "modeLabel": "Mode",
+      "commitLabel": "Commit",
+      "startedLabel": "Started",
+      "discoveredLabel": "Discovered",
+      "createdLabel": "Created",
+      "updatedLabel": "Updated",
+      "heldLabel": "Held for review",
+      "failedLabel": "Failed",
+      "viewReport": "View report",
+      "hideReport": "Hide report",
+      "loadingReport": "Loading report…",
+      "reportTitle": "Report",
+      "reportNoData": "This run stored no report.",
+      "errorLabel": "Error",
+      "recordsTitle": "Records",
+      "unchangedLabel": "Unchanged",
+      "conflictsLabel": "Conflicts",
+      "duplicatesLabel": "Duplicates",
+      "skippedLabel": "Skipped",
+      "missingLabel": "Missing upstream",
+      "crashMessage": "Something went wrong loading import runs.",
       "crashRetry": "Try again"
     },
     "importReviews": {

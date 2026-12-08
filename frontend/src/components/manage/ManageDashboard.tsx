@@ -95,6 +95,12 @@ function ManageDashboard({ user }: ManageDashboardProps): JSX.Element {
               {t("manageImportReviewsLink")}
             </Link>
             <Link
+              href={`/${locale}/manage/admin/import-runs`}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              {t("manageImportRunsLink")}
+            </Link>
+            <Link
               href={`/${locale}/manage/admin/users`}
               className="text-xs text-muted-foreground hover:text-foreground"
             >

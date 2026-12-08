@@ -396,9 +396,55 @@ interface HealthResult {
   checks: Record<string, HealthCheckResult>
 }
 
+// --- Import runs: GET /api/v1/admin/import-runs ---
+
+// One import run as listed to admins. Counts come from the stored report; a run
+// that died early shows zeros and its error text.
+interface ImportRunSummary {
+  id: number
+  source: string
+  mode: "dry-run" | "apply"
+  status: "running" | "succeeded" | "failed"
+  commit: string
+  error: string
+  started_at: string
+  finished_at: string | null
+  discovered: number
+  created: number
+  updated: number
+  held_for_review: number
+  failed: number
+}
+
+interface ImportRunRecord {
+  name: string
+  outcome: string
+  reason?: string
+}
+
+// The part of the stored report the screen shows; the full JSON has more.
+interface ImportRunReport {
+  unchanged: number
+  conflicts: number
+  duplicates: number
+  skipped: number
+  missing: number
+  records: ImportRunRecord[]
+}
+
+// GET /api/v1/admin/import-runs/{id}: the summary plus the stored report
+// (null when the run died before storing one).
+interface ImportRunDetail extends ImportRunSummary {
+  report: ImportRunReport | null
+}
+
 // --- Export ---
 
 export type {
+  ImportRunSummary,
+  ImportRunRecord,
+  ImportRunReport,
+  ImportRunDetail,
   ApiMeta,
   EventStatus,
   EventTier,

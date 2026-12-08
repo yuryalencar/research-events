@@ -16,6 +16,8 @@ import type {
   HeldRecord,
   ImportConflict,
   ImportReview,
+  ImportRunDetail,
+  ImportRunSummary,
   MissingEvent,
 } from "@/types/api"
 
@@ -149,6 +151,16 @@ async function resolveImportConflict(id: number, choice: ConflictChoice): Promis
   })
 }
 
+// listImportRuns fetches the most recent import runs, newest first. Admin only.
+async function listImportRuns(): Promise<ImportRunSummary[]> {
+  return apiPrivateRequest<ImportRunSummary[]>("/api/v1/admin/import-runs")
+}
+
+// getImportRun fetches one run with its stored report. Admin only.
+async function getImportRun(id: number): Promise<ImportRunDetail> {
+  return apiPrivateRequest<ImportRunDetail>(`/api/v1/admin/import-runs/${id}`)
+}
+
 // --- Export ---
 
 export {
@@ -169,4 +181,6 @@ export {
   listHeldImportRecords,
   listImportConflicts,
   resolveImportConflict,
+  listImportRuns,
+  getImportRun,
 }
