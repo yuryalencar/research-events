@@ -234,7 +234,7 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		// Each record gets its own transaction: one bad insert must not undo
 		// the events already created, nor stop the rest of the run.
 		var p placement
-		p, err = createEvent(ctx, db, run, c)
+		p, err = importEvent(ctx, db, run, c)
 		if !p.created {
 			existing = p.event
 		}
@@ -256,27 +256,8 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 	case existing != nil && isRemoved(*existing):
 		rec.Outcome, rec.Reason = OutcomeSkipped, "previously imported, then rejected or removed by an admin (not re-created)"
 	case existing != nil:
-		describeSync(rec, plan)
+		rec.Outcome, rec.Reason = plan.outcome()
+		rec.UpdatedFields, rec.ConflictFields = names(plan.Changes), names(plan.Conflicts)
 	}
 	return nil
-}
-
-// describeSync turns a sync plan into the record's outcome. Updated wins over
-// conflict when both happen, because something was written; the conflicting
-// fields are still listed.
-func describeSync(rec *RecordReport, plan syncPlan) {
-	rec.UpdatedFields, rec.ConflictFields = plan.changeNames(), plan.conflictNames()
-	switch {
-	case len(plan.Changes) > 0:
-		rec.Outcome = OutcomeUpdated
-		rec.Reason = "updated from the source: " + strings.Join(rec.UpdatedFields, ", ")
-		if len(plan.Conflicts) > 0 {
-			rec.Reason += "; conflicts kept for review: " + strings.Join(rec.ConflictFields, ", ")
-		}
-	case len(plan.Conflicts) > 0:
-		rec.Outcome = OutcomeConflict
-		rec.Reason = "changed upstream and by an admin, the admin's value is kept: " + strings.Join(rec.ConflictFields, ", ")
-	default:
-		rec.Outcome, rec.Reason = OutcomeUnchanged, "already imported, nothing to sync"
-	}
 }

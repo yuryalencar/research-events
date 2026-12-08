@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -54,46 +55,52 @@ type syncField struct {
 	fromRow func(model.Event) string
 	fromRec func(candidate) string
 	columns func(candidate) map[string]any
+	// geocoded marks a value that comes from a geocoder, not from the Source's own
+	// data: a human's value wins silently (no conflict) and precision is compared.
+	geocoded bool
 }
 
-func text(key, column string, get func(model.Event) string, rec func(candidate) string) syncField {
+func textField(key, column string, get func(model.Event) string, rec func(candidate) string) syncField {
 	return syncField{key: key, fromRow: get, fromRec: rec,
 		columns: func(c candidate) map[string]any { return map[string]any{column: rec(c)} }}
 }
 
-func timestamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+func dateField(key, column string, get func(model.Event) time.Time, rec func(candidate) time.Time) syncField {
+	return syncField{
+		key:     key,
+		fromRow: func(e model.Event) string { return formatTime(get(e)) },
+		fromRec: func(c candidate) string { return formatTime(rec(c)) },
+		columns: func(c candidate) map[string]any { return map[string]any{column: rec(c)} },
+	}
+}
 
 func coordinates(lat, lng float64) string { return fmt.Sprintf("%.6f,%.6f", lat, lng) }
 
 // syncFields is ordered, so audit diffs and reports list fields consistently.
 var syncFields = []syncField{
-	text(fieldName, "name", func(e model.Event) string { return e.Name }, func(c candidate) string { return c.Record.Name }),
-	text(fieldFullName, "full_name", func(e model.Event) string { return e.FullName }, func(c candidate) string { return c.Record.FullName }),
-	text(fieldNote, "note", func(e model.Event) string { return e.Note }, func(c candidate) string { return c.Record.Note }),
-	text(fieldWebsite, "website_url", func(e model.Event) string { return e.WebsiteURL }, func(c candidate) string { return c.Record.WebsiteURL }),
-	text(fieldCity, "city", func(e model.Event) string { return e.City }, func(c candidate) string { return c.Place.City }),
-	text(fieldCountry, "country", func(e model.Event) string { return e.Country }, func(c candidate) string { return c.Place.Country }),
+	textField(fieldName, "name", func(e model.Event) string { return e.Name }, func(c candidate) string { return c.Record.Name }),
+	textField(fieldFullName, "full_name", func(e model.Event) string { return e.FullName }, func(c candidate) string { return c.Record.FullName }),
+	textField(fieldNote, "note", func(e model.Event) string { return e.Note }, func(c candidate) string { return c.Record.Note }),
+	textField(fieldWebsite, "website_url", func(e model.Event) string { return e.WebsiteURL }, func(c candidate) string { return c.Record.WebsiteURL }),
+	textField(fieldCity, "city", func(e model.Event) string { return e.City }, func(c candidate) string { return c.Place.City }),
+	textField(fieldCountry, "country", func(e model.Event) string { return e.Country }, func(c candidate) string { return c.Place.Country }),
+	dateField(fieldStartDate, "start_date", func(e model.Event) time.Time { return e.StartDate }, func(c candidate) time.Time { return c.Date.Start }),
+	dateField(fieldEndDate, "end_date", func(e model.Event) time.Time { return e.EndDate }, func(c candidate) time.Time { return c.Date.End }),
 	{
-		key:     fieldStartDate,
-		fromRow: func(e model.Event) string { return timestamp(e.StartDate) },
-		fromRec: func(c candidate) string { return timestamp(c.Date.Start) },
-		columns: func(c candidate) map[string]any { return map[string]any{"start_date": c.Date.Start} },
-	},
-	{
-		key:     fieldEndDate,
-		fromRow: func(e model.Event) string { return timestamp(e.EndDate) },
-		fromRec: func(c candidate) string { return timestamp(c.Date.End) },
-		columns: func(c candidate) map[string]any { return map[string]any{"end_date": c.Date.End} },
-	},
-	{
-		key:     fieldCoordinates,
-		fromRow: func(e model.Event) string { return coordinates(e.Latitude, e.Longitude) },
-		fromRec: func(c candidate) string { return coordinates(c.Location.Latitude, c.Location.Longitude) },
+		key:      fieldCoordinates,
+		geocoded: true,
+		fromRow:  func(e model.Event) string { return coordinates(e.Latitude, e.Longitude) },
+		fromRec:  func(c candidate) string { return coordinates(c.Location.Latitude, c.Location.Longitude) },
 		columns: func(c candidate) map[string]any {
 			return map[string]any{"latitude": c.Location.Latitude, "longitude": c.Location.Longitude}
 		},
 	},
 }
+
+// precision is the grade of the stored coordinates; missing or unknown reads as the lowest.
+func (v fieldValues) precision() Precision { return parsePrecision(v[keyPrecision]) }
 
 func eventValues(e model.Event) fieldValues {
 	out := fieldValues{}
@@ -114,15 +121,15 @@ func upstreamValues(c candidate) fieldValues {
 
 // --- Planning (pure) ---
 
-type fieldChange struct{ Field, Before, After string }
-
-type fieldConflict struct{ Field, Base, Current, Upstream string }
+// fieldDiff is one field seen from all three sides of the merge. For a change,
+// Current is the value being replaced and Upstream the new one.
+type fieldDiff struct{ Field, Base, Current, Upstream string }
 
 // syncPlan is the outcome of merging one candidate into one Event.
 type syncPlan struct {
-	Changes   []fieldChange   // untouched fields upstream changed: to be written
-	Conflicts []fieldConflict // changed on both sides: kept as the human left them
-	Baseline  fieldValues     // what to store as the new common ancestor
+	Changes   []fieldDiff // untouched fields upstream changed: to be written
+	Conflicts []fieldDiff // changed on both sides: kept as the human left them
+	Baseline  fieldValues // what to store as the new common ancestor
 }
 
 // planSync decides, field by field, what a run may do. It reads nothing and writes
@@ -142,20 +149,20 @@ func planSync(base, current, upstream fieldValues) syncPlan {
 		case cur == up:
 			plan.Baseline[key] = up
 		case known && cur == b:
-			if key == fieldCoordinates && parsePrecision(upstream[keyPrecision]) < parsePrecision(base[keyPrecision]) {
+			if f.geocoded && upstream.precision() < base.precision() {
 				plan.Baseline[key] = b
 				continue
 			}
-			plan.Changes = append(plan.Changes, fieldChange{key, cur, up})
+			plan.Changes = append(plan.Changes, fieldDiff{key, b, cur, up})
 			plan.Baseline[key] = up
-		case key == fieldCoordinates:
+		case f.geocoded:
 			if known {
 				plan.Baseline[key] = b
 			}
 		case known && up == b:
 			plan.Baseline[key] = b // only a human changed it
 		default:
-			plan.Conflicts = append(plan.Conflicts, fieldConflict{key, b, cur, up})
+			plan.Conflicts = append(plan.Conflicts, fieldDiff{key, b, cur, up})
 			if known {
 				plan.Baseline[key] = b
 			}
@@ -193,13 +200,14 @@ func planFor(ctx context.Context, db *gorm.DB, e model.Event, c candidate) (sync
 // applySync writes a plan inside the caller's transaction: the changed columns, one
 // audit entry carrying the field-level diff (attributed to the Source's system
 // user), the new baseline, and the open conflicts.
-func applySync(tx *gorm.DB, run runContext, e model.Event, c candidate, plan syncPlan) error {
+func applySync(ctx context.Context, tx *gorm.DB, run runContext, e model.Event, c candidate, plan syncPlan) error {
+	tx = tx.WithContext(ctx)
 	src := run.src
 	if len(plan.Changes) > 0 {
 		updates := map[string]any{"last_updated_by_id": src.SystemUserID}
 		diff := map[string]map[string]string{}
 		for _, ch := range plan.Changes {
-			diff[ch.Field] = map[string]string{"before": ch.Before, "after": ch.After}
+			diff[ch.Field] = map[string]string{"before": ch.Current, "after": ch.Upstream}
 			for _, f := range syncFields {
 				if f.key == ch.Field {
 					for col, v := range f.columns(c) {
@@ -234,15 +242,15 @@ func applySync(tx *gorm.DB, run runContext, e model.Event, c candidate, plan syn
 		string(baseline), len(plan.Changes) > 0, e.ID).Error; err != nil {
 		return err
 	}
-	return recordConflicts(tx, run, e.ID, plan.Conflicts)
+	return recordConflicts(ctx, tx, run, e.ID, plan.Conflicts)
 }
 
 // recordConflicts upserts the open conflicts of an Event and closes the ones that no
 // longer apply (an admin or a later upstream change made the sides agree again).
-func recordConflicts(tx *gorm.DB, run runContext, eventID uint, conflicts []fieldConflict) error {
-	fields := make([]string, 0, len(conflicts))
+func recordConflicts(ctx context.Context, tx *gorm.DB, run runContext, eventID uint, conflicts []fieldDiff) error {
+	tx = tx.WithContext(ctx)
+	fields := names(conflicts)
 	for _, cf := range conflicts {
-		fields = append(fields, cf.Field)
 		err := tx.Exec(`INSERT INTO import_conflicts (source_id, event_id, run_id, field, base_value, current_value, upstream_value, upstream_commit)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (event_id, field) WHERE resolved_at IS NULL DO UPDATE
@@ -253,27 +261,36 @@ func recordConflicts(tx *gorm.DB, run runContext, eventID uint, conflicts []fiel
 			return err
 		}
 	}
+	// "NOT IN ()" is invalid SQL, so an empty list becomes [""]: no field is ever
+	// named "", which makes the clause true for every open conflict of the Event.
 	if len(fields) == 0 {
-		return tx.Exec(`UPDATE import_conflicts SET resolved_at = NOW(), updated_at = NOW()
-			WHERE event_id = ? AND resolved_at IS NULL`, eventID).Error
+		fields = []string{""}
 	}
 	return tx.Exec(`UPDATE import_conflicts SET resolved_at = NOW(), updated_at = NOW()
 		WHERE event_id = ? AND resolved_at IS NULL AND field NOT IN ?`, eventID, fields).Error
 }
 
-// changeNames and conflictNames list a plan's changed or conflicting fields for the report.
-func (p syncPlan) changeNames() []string {
-	out := make([]string, 0, len(p.Changes))
-	for _, c := range p.Changes {
-		out = append(out, c.Field)
+// names lists the fields of a set of diffs, for reports and SQL filters.
+func names(diffs []fieldDiff) []string {
+	out := make([]string, 0, len(diffs))
+	for _, d := range diffs {
+		out = append(out, d.Field)
 	}
 	return out
 }
 
-func (p syncPlan) conflictNames() []string {
-	out := make([]string, 0, len(p.Conflicts))
-	for _, c := range p.Conflicts {
-		out = append(out, c.Field)
+// outcome says what a plan means for the report. Updated wins over conflict when
+// both happen, because something was written; conflicting fields are still listed.
+func (p syncPlan) outcome() (Outcome, string) {
+	switch {
+	case len(p.Changes) > 0:
+		reason := "updated from the source: " + strings.Join(names(p.Changes), ", ")
+		if len(p.Conflicts) > 0 {
+			reason += "; conflicts kept for review: " + strings.Join(names(p.Conflicts), ", ")
+		}
+		return OutcomeUpdated, reason
+	case len(p.Conflicts) > 0:
+		return OutcomeConflict, "changed upstream and by an admin, the admin's value is kept: " + strings.Join(names(p.Conflicts), ", ")
 	}
-	return out
+	return OutcomeUnchanged, "already imported, nothing to sync"
 }

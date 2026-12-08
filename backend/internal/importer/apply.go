@@ -48,13 +48,16 @@ func loadSource(ctx context.Context, db *gorm.DB, key string) (sourceRow, error)
 	return sourceRow{ID: row.ID, Key: row.Key, SystemUserID: *row.SystemUserID}, nil
 }
 
-// createEvent inserts one approved Imported event, its Topic links and its audit
-// entry in a single transaction. Approval without review is the ADR 0001
-// exception: it applies only here, never to public Submissions.
+// importEvent places one clean record, in a single transaction.
 //
-// If the conference was already imported it creates nothing and reports that
-// outcome with the existing Event, so re-running an import never duplicates.
-func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) (placement, error) {
+// New conference: it inserts one approved Imported event with its Topic links,
+// Deadlines and audit entries. Approval without review is the ADR 0001 exception:
+// it applies only here, never to public Submissions.
+//
+// Already imported: it creates nothing, so re-running never duplicates. Unless an
+// admin rejected or removed the Event, it merges upstream changes into the
+// importer-owned fields (see sync.go).
+func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) (placement, error) {
 	src := run.src
 	var result placement
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -64,7 +67,7 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 		}
 		if found != nil {
 			result = placement{event: found}
-			if err := recordProvenance(tx, run, found.ID, c, nil); err != nil {
+			if err := recordProvenance(ctx, tx, run, found.ID, c, nil); err != nil {
 				return err
 			}
 			if isRemoved(*found) {
@@ -75,7 +78,7 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 				return err
 			}
 			result.sync = plan
-			return applySync(tx, run, *found, c, plan)
+			return applySync(ctx, tx, run, *found, c, plan)
 		}
 		slug, err := freeSlug(ctx, tx, src, c.Record)
 		if err != nil {
@@ -122,7 +125,7 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 		if err := createDeadlines(tx, src, event.ID, c.Deadlines); err != nil {
 			return err
 		}
-		if err := recordProvenance(tx, run, event.ID, c, upstreamValues(c)); err != nil {
+		if err := recordProvenance(ctx, tx, run, event.ID, c, upstreamValues(c)); err != nil {
 			return err
 		}
 		return resolveHeld(tx, src, c.Record)
@@ -211,7 +214,7 @@ func resolveHeld(tx *gorm.DB, src sourceRow, rec Record) error {
 		src.ID, rec.Name, rec.Year, rec.WebsiteURL).Error
 }
 
-// placement is what createEvent did with a candidate: it either created a new
+// placement is what importEvent did with a candidate: it either created a new
 // Event (created) or found the conference already imported (event, created=false).
 type placement struct {
 	event    *model.Event
@@ -221,7 +224,7 @@ type placement struct {
 }
 
 // runContext is what stays fixed for a whole run: the Source row, its Topic
-// slugs and the mode. Bundling them keeps settle and createEvent signatures short.
+// slugs and the mode. Bundling them keeps settle and importEvent signatures short.
 type runContext struct {
 	src    sourceRow
 	topics []string
@@ -232,7 +235,7 @@ type runContext struct {
 
 // loadTopics returns the Source's Topics, or an error naming the slugs when any
 // is missing or retired. Run calls it once up front so a systemic problem aborts
-// the run with one clear error, and createEvent calls it again inside its transaction.
+// the run with one clear error, and importEvent calls it again inside its transaction.
 func loadTopics(ctx context.Context, db *gorm.DB, slugs []string) ([]model.Topic, error) {
 	var topics []model.Topic
 	if err := db.WithContext(ctx).Where("slug IN ? AND retired_at IS NULL", slugs).Find(&topics).Error; err != nil {

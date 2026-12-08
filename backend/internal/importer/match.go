@@ -127,7 +127,9 @@ func preferLive(rows []model.Event) *model.Event {
 //
 // baseline is the importer-owned values just written for a newly created Event; nil
 // (an Event we only recognised) leaves the baseline unknown until a sync proves it.
-func recordProvenance(tx *gorm.DB, run runContext, eventID uint, c candidate, baseline fieldValues) error {
+// It is only stored with a new row: for an existing row ON CONFLICT DO NOTHING drops
+// it, and applySync owns every later baseline write.
+func recordProvenance(ctx context.Context, tx *gorm.DB, run runContext, eventID uint, c candidate, baseline fieldValues) error {
 	var synced *string
 	if baseline != nil {
 		raw, err := json.Marshal(baseline)
@@ -137,6 +139,7 @@ func recordProvenance(tx *gorm.DB, run runContext, eventID uint, c candidate, ba
 		s := string(raw)
 		synced = &s
 	}
+	tx = tx.WithContext(ctx)
 	err := tx.Exec(`INSERT INTO import_records (source_id, source_key, event_id, checksum, upstream_commit, synced)
 		VALUES (?, ?, ?, ?, ?, ?::jsonb) ON CONFLICT DO NOTHING`,
 		run.src.ID, c.Record.SourceKey, eventID, c.Checksum, run.commit, synced).Error
