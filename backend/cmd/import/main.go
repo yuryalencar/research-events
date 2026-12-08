@@ -44,6 +44,13 @@ func run() int {
 		mode = importer.ModeApply
 	}
 
+	// Release gate: a production apply needs the upstream permission recorded.
+	// ENV matches the API's config; dry runs and development are never blocked.
+	if err := importer.CheckApplyAllowed(os.Getenv("ENV"), mode, os.Getenv("IMPORT_PERMISSION_REF")); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
 		fmt.Fprintln(os.Stderr, "DATABASE_URL is required")
