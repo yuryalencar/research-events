@@ -13,8 +13,28 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    setupFiles: ["./vitest.setup.ts"],
     // Load .env (e.g. NEXT_PUBLIC_API_URL) into process.env for tests,
     // mirroring how Next.js inlines these vars at build time.
     env: loadEnv("test", process.cwd(), ""),
+    coverage: {
+      provider: "v8",
+      // Logic and hooks only: the project does not render components in tests (CLAUDE.md).
+      include: ["src/**/*.ts"],
+      exclude: [
+        "src/**/*.test.ts",
+        "src/types/**",
+        // Declarative wiring and static data with no branches to test.
+        "src/proxy.ts",
+        "src/app/robots.ts",
+        "src/app/sitemap.ts",
+        "src/i18n/**",
+        "src/lib/countries.ts",
+        "src/lib/coordinates.ts",
+        "src/lib/constants.ts",
+      ],
+      reporter: ["text-summary", "json-summary", "lcov"],
+      thresholds: { statements: 95, branches: 95, functions: 95, lines: 95 },
+    },
   },
 })
