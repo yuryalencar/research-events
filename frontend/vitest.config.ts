@@ -30,7 +30,7 @@ export default defineConfig({
         "src/app/sitemap.ts",
         "src/i18n/**",
         "src/lib/countries.ts",
-        "src/lib/coordinates.ts",
+        "src/lib/countryCoordinates.ts",
         "src/lib/constants.ts",
       ],
       reporter: ["text-summary", "json-summary", "lcov"],

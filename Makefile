@@ -26,3 +26,10 @@ generate-types:
 
 generate-mocks:
 	cd backend && PATH="$$(go env GOPATH)/bin:$$PATH" go generate ./...
+
+# Backend tests + coverage gate (needs the migrated test database; see CLAUDE.md).
+test-backend-coverage:
+	cd backend && TEST_DATABASE_URL="$(TEST_DATABASE_URL)" scripts/coverage.sh
+
+test-frontend-coverage:
+	cd frontend && pnpm test:coverage
