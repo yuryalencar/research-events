@@ -14,9 +14,10 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
-    // Load .env (e.g. NEXT_PUBLIC_API_URL) into process.env for tests,
-    // mirroring how Next.js inlines these vars at build time.
-    env: loadEnv("test", process.cwd(), ""),
+    // Load .env into process.env for tests, mirroring how Next.js inlines
+    // these vars at build time. The defaults come first so tests also pass
+    // where no .env exists (CI); a local .env can still override them.
+    env: { NEXT_PUBLIC_API_URL: "http://localhost:8080", ...loadEnv("test", process.cwd(), "") },
     coverage: {
       provider: "v8",
       // Logic and hooks only: the project does not render components in tests (CLAUDE.md).
