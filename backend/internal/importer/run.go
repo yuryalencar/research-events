@@ -70,11 +70,14 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 	if err != nil {
 		return err
 	}
-	run := runContext{src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode, commit: clone.commit, runID: report.RunID}
+	run := runContext{src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode, commit: clone.commit, runID: report.RunID, seen: newSeenSet()}
 	if _, err := loadTopics(ctx, db, run.topics); err != nil {
 		return err // systemic: abort once instead of failing every record
 	}
 	for _, res := range results {
+		if res.Record != nil {
+			run.seen.keys[res.Record.SourceKey] = true
+		}
 		rec, cand, err := classify(ctx, geo, res)
 		if err != nil {
 			return err // whole-run failure: cancellation or our own cache database
@@ -91,7 +94,12 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 		}
 		report.add(rec)
 	}
-	return nil
+	if len(results) == 0 || report.Failed > 0 {
+		// An empty upstream is more likely a broken file than a Source that dropped everything,
+		// and a row that failed to parse has no key, so we cannot tell it from a vanished one.
+		return nil
+	}
+	return syncMissing(ctx, db, run, report)
 }
 
 // classify decides what would happen to one row. A row is clean only when its
@@ -244,6 +252,9 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		if err == nil && existing != nil && !isRemoved(*existing) {
 			plan, err = planFor(ctx, db, *existing, run.src.SystemUserID, c) // dry run: report what would happen
 		}
+	}
+	if existing != nil {
+		run.seen.events[existing.ID] = true
 	}
 	switch {
 	case ctx.Err() != nil:

@@ -2004,3 +2004,220 @@ func TestApproveMatch_AppliesTheURLChangeToTheOldEventOnTheNextRun(t *testing.T)
 	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'event' AND entity_id = ? AND action = 'rejected' AND changed_by_id = ?`, rows[1].ID, admin).Scan(&audits).Error)
 	assert.Equal(t, int64(1), audits)
 }
+
+// --- Flagging Events missing upstream (#15) ---
+
+const secondConference = `
+- name: FSE
+  description: Foundations of Software Engineering
+  year: 2026
+  link: https://conf.researchr.org/home/fse-2026
+  date: April 12-18, 2026
+  place: Rio de Janeiro, Brazil
+  tags: [CO]
+  deadline: ["2025-07-18 23:59"]
+`
+
+// rewriteUpstream rewrites the fixture repo so it holds only conferences, as a new commit.
+func rewriteUpstream(t *testing.T, repo, conferences string) {
+	t.Helper()
+	writeFile(t, filepath.Join(repo, "_data", "conferences.yml"), conferences)
+	commitAll(t, repo)
+}
+
+func provenanceState(t *testing.T, tx *gorm.DB, eventName string) string {
+	t.Helper()
+	var state string
+	require.NoError(t, tx.Raw(`SELECT ir.state FROM import_records ir JOIN events e ON e.id = ir.event_id WHERE e.name = ?`, eventName).Scan(&state).Error)
+	return state
+}
+
+func TestRun_Apply_RecordAbsentFromALaterRunIsMarkedMissingAndItsEventStaysVisible(t *testing.T) {
+	// Acceptance: a record absent from a later run is marked missing and its Event stays visible.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference+secondConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	rewriteUpstream(t, repo, cleanConference)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Missing)
+	assert.Equal(t, "missing", provenanceState(t, tx, "FSE"))
+	assert.Equal(t, "active", provenanceState(t, tx, "ICSE"))
+	fse := loadEvents(t, tx, "FSE")
+	require.Len(t, fse, 1)
+	assert.Equal(t, "approved", fse[0].Status, "the Event is neither hidden nor changed")
+	var deleted bool
+	require.NoError(t, tx.Raw(`SELECT deleted_at IS NOT NULL FROM events WHERE id = ?`, fse[0].ID).Scan(&deleted).Error)
+	assert.False(t, deleted)
+}
+
+func TestRun_Apply_ReportListsMissingRecordsAndKeepsListingThemOnLaterRuns(t *testing.T) {
+	// Acceptance: the report lists missing records.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference+secondConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	rewriteUpstream(t, repo, cleanConference)
+
+	first, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	second, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+
+	for _, report := range []importer.Report{first, second} {
+		require.Len(t, report.MissingRecords, 1)
+		assert.Equal(t, "FSE", report.MissingRecords[0].Name)
+		assert.Contains(t, report.Text(), "FSE")
+	}
+}
+
+func TestRun_Apply_RecordThatReappearsReturnsToActive(t *testing.T) {
+	// Acceptance: a record that reappears returns to active state.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference+secondConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	rewriteUpstream(t, repo, cleanConference)
+	_, err = runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	rewriteUpstream(t, repo, cleanConference+secondConference)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Missing)
+	assert.Empty(t, report.MissingRecords)
+	assert.Equal(t, "active", provenanceState(t, tx, "FSE"))
+}
+
+func TestRun_Apply_MarkingMissingAndReturningToActiveEachWriteOneAuditEntry(t *testing.T) {
+	// Acceptance: marking missing writes an audit entry (once, however many runs see it missing).
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference+secondConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	fseID := loadEvents(t, tx, "FSE")[0].ID
+	auditCount := func() int64 {
+		var n int64
+		require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'event' AND entity_id = ?`, fseID).Scan(&n).Error)
+		return n
+	}
+	before := auditCount()
+	rewriteUpstream(t, repo, cleanConference)
+
+	_, err = runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	assert.Equal(t, before+1, auditCount())
+	var entry struct {
+		Action string
+		Reason string
+		User   string
+	}
+	require.NoError(t, tx.Raw(`SELECT a.action, a.reason, u.email AS "user" FROM audit_logs a JOIN users u ON u.id = a.changed_by_id
+		WHERE a.entity_type = 'event' AND a.entity_id = ? ORDER BY a.id DESC LIMIT 1`, fseID).Scan(&entry).Error)
+	assert.Equal(t, "updated", entry.Action)
+	assert.Contains(t, entry.Reason, "no longer in the source")
+
+	_, err = runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	assert.Equal(t, before+1, auditCount(), "a run that sees it still missing writes nothing")
+
+	rewriteUpstream(t, repo, cleanConference+secondConference)
+	_, err = runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	assert.Equal(t, before+2, auditCount())
+}
+
+func TestRun_Apply_HeldRecordStillUpstreamIsNotMarkedMissing(t *testing.T) {
+	// A record that is present upstream but held for review this run was seen.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	rewriteUpstream(t, repo, strings.Replace(cleanConference, "April 12-18, 2026", "TBD", 1))
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.HeldForReview)
+	assert.Equal(t, 0, report.Missing)
+	assert.Equal(t, "active", provenanceState(t, tx, "ICSE"))
+}
+
+func TestRun_Apply_AnEmptyUpstreamDoesNotFlagEveryEventMissing(t *testing.T) {
+	// A broken or emptied data file must not mass-flag the catalogue.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	rewriteUpstream(t, repo, "[]\n")
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Missing)
+	assert.Equal(t, "active", provenanceState(t, tx, "ICSE"))
+}
+
+func TestRun_Apply_ARelinkedRecordIsNotMarkedMissing(t *testing.T) {
+	// An Event matched by website (its stored key differs from the row's key) was seen.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE import_records SET source_key = 'old-key'`).Error)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Missing)
+	assert.Equal(t, "active", provenanceState(t, tx, "ICSE"))
+}
+
+func TestRun_DryRun_ReportsMissingRecordsButChangesNothing(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference+secondConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	rewriteUpstream(t, repo, cleanConference)
+	audits := count(t, tx, "audit_logs")
+
+	report, err := runDry(t, tx, repo, rio, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	require.Len(t, report.MissingRecords, 1)
+	assert.Equal(t, "active", provenanceState(t, tx, "FSE"))
+	assert.Equal(t, audits, count(t, tx, "audit_logs"))
+}
+
+func TestRun_Apply_AMissingEventAnAdminRejectedIsNotFlagged(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference+secondConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.NoError(t, tx.Exec(`UPDATE events SET status = 'rejected' WHERE name = 'FSE'`).Error)
+	rewriteUpstream(t, repo, cleanConference)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, report.Missing)
+}
+
+func TestRun_Apply_AMalformedRowStopsMissingDetectionBecauseItsKeyIsUnknown(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference+secondConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	rewriteUpstream(t, repo, cleanConference+"\n- name: Bad\n  year: not-a-number\n  tags: [CO]\n")
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	require.Equal(t, 1, report.Failed, "the malformed row is reported")
+	assert.Equal(t, 0, report.Missing)
+	assert.Equal(t, "active", provenanceState(t, tx, "FSE"))
+}

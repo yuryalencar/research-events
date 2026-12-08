@@ -237,6 +237,7 @@ type runContext struct {
 	mode   Mode
 	commit string // upstream commit of this run
 	runID  uint
+	seen   seenSet // filled while the run goes; a map, so copies of runContext share it
 }
 
 // loadTopics returns the Source's Topics, or an error naming the slugs when any

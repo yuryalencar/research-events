@@ -76,8 +76,12 @@ type Report struct {
 	// several reasons is counted under each, so the sum can exceed HeldForReview.
 	HeldByReason map[string]int `json:"held_by_reason"`
 	Failed       int            `json:"failed"`
-	Geocoder     GeocodeStats   `json:"geocoder"`
-	Records      []RecordReport `json:"records"`
+	// Missing counts imported Events whose upstream row is gone (including ones
+	// flagged by earlier runs); they stay visible and are listed in MissingRecords.
+	Missing        int             `json:"missing"`
+	MissingRecords []MissingRecord `json:"missing_records,omitempty"`
+	Geocoder       GeocodeStats    `json:"geocoder"`
+	Records        []RecordReport  `json:"records"`
 }
 
 func (r *Report) add(rec RecordReport) {
@@ -111,6 +115,11 @@ func (r *Report) add(rec RecordReport) {
 	}
 }
 
+func (r *Report) addMissing(m MissingRecord) {
+	r.Missing++
+	r.MissingRecords = append(r.MissingRecords, m)
+}
+
 // Text renders the report for a human.
 func (r Report) Text() string {
 	var b strings.Builder
@@ -128,6 +137,12 @@ func (r Report) Text() string {
 			parts = append(parts, fmt.Sprintf("%s=%d", code, r.HeldByReason[code]))
 		}
 		fmt.Fprintf(&b, "held by reason: %s\n", strings.Join(parts, " "))
+	}
+	if r.Missing > 0 {
+		fmt.Fprintf(&b, "missing upstream (Events stay visible, please review): %d\n", r.Missing)
+		for _, m := range r.MissingRecords {
+			fmt.Fprintf(&b, "  ! %s (event #%d)\n", m.Name, m.EventID)
+		}
 	}
 	fmt.Fprintf(&b, "geocoder: cache_hits=%d provider_calls=%d not_found=%d ambiguous=%d failures=%d\n",
 		r.Geocoder.CacheHits, r.Geocoder.ProviderCalls, r.Geocoder.NotFound, r.Geocoder.Ambiguous, r.Geocoder.Failures)
