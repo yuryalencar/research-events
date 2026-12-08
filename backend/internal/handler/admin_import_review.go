@@ -67,16 +67,15 @@ func (h *AdminImportReviewHandler) ListMissing(w http.ResponseWriter, r *http.Re
 // ApproveMatch handles POST /api/v1/admin/import-reviews/{id}/approve-match:
 // the admin confirms that the pending Event is the old Event under a new URL.
 func (h *AdminImportReviewHandler) ApproveMatch(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", ":id must be a valid integer")
+	id, ok := parseImportID(w, r)
+	if !ok {
 		return
 	}
 	user, ok := requireAuthUser(w, r)
 	if !ok {
 		return
 	}
-	err = h.reviews.ApproveMatch(r.Context(), uint(id), user.ID)
+	err := h.reviews.ApproveMatch(r.Context(), id, user.ID)
 	switch {
 	case errors.Is(err, importer.ErrReviewNotApprovable):
 		writeError(w, http.StatusNotFound, "IMPORT_REVIEW_NOT_FOUND", "no open URL-change review with this id")
@@ -91,16 +90,15 @@ func (h *AdminImportReviewHandler) ApproveMatch(w http.ResponseWriter, r *http.R
 // DeclineMatch handles POST /api/v1/admin/import-reviews/{id}/decline-match:
 // the admin says the pending Event is a different conference, so it is published.
 func (h *AdminImportReviewHandler) DeclineMatch(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", ":id must be a valid integer")
+	id, ok := parseImportID(w, r)
+	if !ok {
 		return
 	}
 	user, ok := requireAuthUser(w, r)
 	if !ok {
 		return
 	}
-	err = h.reviews.DeclineMatch(r.Context(), uint(id), user.ID)
+	err := h.reviews.DeclineMatch(r.Context(), id, user.ID)
 	switch {
 	case errors.Is(err, importer.ErrReviewNotApprovable):
 		writeError(w, http.StatusNotFound, "IMPORT_REVIEW_NOT_FOUND", "no open URL-change review with this id")
@@ -143,9 +141,8 @@ type resolveConflictRequest struct {
 // ResolveConflict handles POST /api/v1/admin/import-reviews/conflicts/{id}/resolve
 // with {"choice": "current" | "upstream"}.
 func (h *AdminImportReviewHandler) ResolveConflict(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", ":id must be a valid integer")
+	id, ok := parseImportID(w, r)
+	if !ok {
 		return
 	}
 	var body resolveConflictRequest
@@ -157,7 +154,7 @@ func (h *AdminImportReviewHandler) ResolveConflict(w http.ResponseWriter, r *htt
 	if !ok {
 		return
 	}
-	err = h.reviews.ResolveConflict(r.Context(), uint(id), body.Choice, user.ID)
+	err := h.reviews.ResolveConflict(r.Context(), id, body.Choice, user.ID)
 	switch {
 	case errors.Is(err, importer.ErrConflictNotFound):
 		writeError(w, http.StatusNotFound, "IMPORT_CONFLICT_NOT_FOUND", "no open import conflict with this id")
@@ -169,4 +166,14 @@ func (h *AdminImportReviewHandler) ResolveConflict(w http.ResponseWriter, r *htt
 	default:
 		writeSuccess(w, http.StatusOK, "IMPORT_CONFLICT_RESOLVED", nil)
 	}
+}
+
+// parseImportID reads the {id} path value, answering 400 itself when it is not a number.
+func parseImportID(w http.ResponseWriter, r *http.Request) (uint, bool) {
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", ":id must be a valid integer")
+		return 0, false
+	}
+	return uint(id), true
 }

@@ -146,6 +146,7 @@ func (s *ReviewStore) ListOpen(ctx context.Context) ([]OpenReview, error) {
 type MissingEvent struct {
 	Event        ReviewedEvent `json:"event"`
 	Source       string        `json:"source"`
+	SourceRecord string        `json:"source_record_key"`
 	MissingSince time.Time     `json:"missing_since"`
 }
 
@@ -161,10 +162,11 @@ func (s *ReviewStore) ListMissing(ctx context.Context) ([]MissingEvent, error) {
 		URL          string
 		Status       string
 		Source       string
+		RecordKey    string
 		MissingSince time.Time
 	}
 	err := s.db.WithContext(ctx).Raw(`SELECT e.id AS e_id, e.name, e.year, e.website_url AS url, e.status,
-			src.name AS source, ir.updated_at AS missing_since
+			src.name AS source, ir.source_key AS record_key, ir.updated_at AS missing_since
 		FROM import_records ir
 		JOIN events e ON e.id = ir.event_id AND e.deleted_at IS NULL AND e.status <> ?
 		JOIN sources src ON src.id = ir.source_id
@@ -177,6 +179,7 @@ func (s *ReviewStore) ListMissing(ctx context.Context) ([]MissingEvent, error) {
 		out = append(out, MissingEvent{
 			Event:        ReviewedEvent{ID: r.EID, Name: r.Name, Year: r.Year, WebsiteURL: r.URL, Status: r.Status},
 			Source:       r.Source,
+			SourceRecord: r.RecordKey,
 			MissingSince: r.MissingSince,
 		})
 	}

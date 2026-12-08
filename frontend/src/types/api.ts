@@ -79,9 +79,21 @@ interface ImportReview {
 
 // ImportConflict is a field changed upstream and by a human since the last sync.
 // The Event keeps the human value until an admin chooses a side (ticket #16).
+// ImportConflictField lists the Event fields an import can conflict on.
+type ImportConflictField =
+  | "name"
+  | "full_name"
+  | "note"
+  | "website_url"
+  | "city"
+  | "country"
+  | "start_date"
+  | "end_date"
+  | "deadlines"
+
 interface ImportConflict {
   id: number
-  field: string
+  field: ImportConflictField
   base_value: string
   current_value: string
   upstream_value: string
@@ -116,6 +128,7 @@ interface HeldRecord {
 interface MissingEvent {
   event: ReviewedEvent
   source: string // name of the Source it was imported from
+  source_record_key: string // that Source's own key for the upstream row
   missing_since: string
 }
 
@@ -397,6 +410,7 @@ export type {
   ImportReview,
   ImportReviewKind,
   ImportConflict,
+  ImportConflictField,
   ConflictChoice,
   HeldReason,
   HeldRecord,

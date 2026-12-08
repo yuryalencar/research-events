@@ -146,7 +146,11 @@ func (s *ReviewStore) ResolveConflict(ctx context.Context, id uint, choice Confl
 		if cf.EventID == 0 {
 			return ErrConflictNotFound
 		}
-		diff := map[string]map[string]string{}
+		// The diff always names the field, so a "kept" decision is as readable in the
+		// audit trail as a change: it records which upstream value was turned down.
+		diff := map[string]map[string]string{
+			cf.Field: {"kept": cf.CurrentValue, "declined_upstream": cf.Upstream},
+		}
 		reason := fmt.Sprintf("admin resolved the import conflict on %s: kept the current value", cf.Field)
 		if choice == ChoiceUpstream {
 			columns, err := upstreamColumns(cf.Field, cf.Upstream)

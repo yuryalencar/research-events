@@ -129,7 +129,7 @@ func TestAdminImportReviewHandler_ListMissing_ReturnsEventsMissingUpstream(t *te
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.JSONEq(t, `{"code":"IMPORT_MISSING_LISTED","data":[{
 		"event":{"id":5,"name":"FSE","year":2026,"website_url":"https://fse.example.org","status":"approved"},
-		"source":"se-deadlines","missing_since":"0001-01-01T00:00:00Z"}]}`, rec.Body.String())
+		"source":"se-deadlines","source_record_key":"","missing_since":"0001-01-01T00:00:00Z"}]}`, rec.Body.String())
 }
 
 func TestAdminImportReviewHandler_ListMissing_500WhenTheStoreFails(t *testing.T) {

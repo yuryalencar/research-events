@@ -69,6 +69,7 @@ function missingEvent(id: number): MissingEvent {
   return {
     event: { id, name: "FSE", year: 2026, website_url: "https://fse.example.org", status: "approved" },
     source: "se-deadlines",
+    source_record_key: "fse-2026",
     missing_since: "2026-12-08T00:00:00Z",
   }
 }

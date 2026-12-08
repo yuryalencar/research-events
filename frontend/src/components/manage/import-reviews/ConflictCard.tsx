@@ -19,9 +19,6 @@ interface ValueBoxProps {
   value: string
 }
 
-// FIELDS are the conflict fields that have a translated label under importReviews.fields.
-const FIELDS = ["name", "full_name", "note", "website_url", "city", "country", "start_date", "end_date", "deadlines"] as const
-
 // --- Component ---
 
 // ConflictCard shows one field that both the Source and a person changed, with the
@@ -30,9 +27,7 @@ const FIELDS = ["name", "full_name", "note", "website_url", "city", "country", "
 function ConflictCard({ conflict, isActing, locale, onResolve }: ConflictCardProps): JSX.Element {
   const t = useTranslations("manage.importReviews")
   const canUseUpstream = conflict.field !== "deadlines"
-  const fieldLabel = (FIELDS as readonly string[]).includes(conflict.field)
-    ? t(`fields.${conflict.field as (typeof FIELDS)[number]}`)
-    : conflict.field
+  const fieldLabel = t(`fields.${conflict.field}`)
 
   return (
     <li className="flex flex-col gap-4 rounded-xl border border-border p-4" data-testid={`import-conflict-${conflict.id}`}>

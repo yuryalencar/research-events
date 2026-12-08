@@ -72,10 +72,15 @@ function ImportReviewPage({ locale, onAuthError }: ImportReviewPageProps): JSX.E
   async function handleConfirm(reason: string): Promise<void> {
     if (!confirming) return
     const { action, review } = confirming
-    if (action === "approveMatch") await approveMatch(review.id)
-    else if (action === "declineMatch") await declineMatch(review.id)
-    else if (action === "approveEvent") await decideEvent(review.id, { action: "approve" })
-    else await decideEvent(review.id, { action: "reject", reason })
+    // One entry per action, so a new ReviewAction cannot be forgotten here (the
+    // Record type makes the compiler check it, like CONFIRM_KEYS above).
+    const run: Record<ReviewAction, () => Promise<boolean>> = {
+      approveMatch: () => approveMatch(review.id),
+      declineMatch: () => declineMatch(review.id),
+      approveEvent: () => decideEvent(review.id, { action: "approve" }),
+      rejectEvent: () => decideEvent(review.id, { action: "reject", reason }),
+    }
+    await run[action]()
     setConfirming(null)
   }
 
@@ -243,7 +248,8 @@ function MissingCard({ item, locale }: MissingCardProps): JSX.Element {
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">{t("missingTitle")}</Badge>
         <p className="text-xs text-muted-foreground">
-          {t("sourceLabel")}: {item.source} · {t("missingSince")}: {new Date(item.missing_since).toLocaleDateString(locale)}
+          {t("sourceLabel")}: {item.source}
+          {item.source_record_key ? ` / ${item.source_record_key}` : ""} · {t("missingSince")}: {new Date(item.missing_since).toLocaleDateString(locale)}
         </p>
       </div>
       <EventSide label={t("existingLabel")} event={item.event} />
