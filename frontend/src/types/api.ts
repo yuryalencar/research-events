@@ -429,7 +429,7 @@ interface ImportRunReport {
   duplicates: number
   skipped: number
   missing: number
-  records: ImportRunRecord[]
+  records: ImportRunRecord[] | null // null when the run died before reading any record
 }
 
 // GET /api/v1/admin/import-runs/{id}: the summary plus the stored report

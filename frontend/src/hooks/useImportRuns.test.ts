@@ -65,13 +65,26 @@ describe("useImportRuns", () => {
       await result.current.toggleReport(1)
     })
     expect(result.current.openRunId).toBe(1)
-    expect(result.current.report?.report?.records[0].name).toBe("ICSE")
+    expect(result.current.report?.report?.records?.[0].name).toBe("ICSE")
 
     await act(async () => {
       await result.current.toggleReport(1)
     })
     expect(result.current.openRunId).toBeNull()
     expect(result.current.report).toBeNull()
+  })
+
+  it("opens the report of a run that died before reading any record (records is null)", async () => {
+    vi.mocked(listImportRuns).mockResolvedValue([summary(1)])
+    vi.mocked(getImportRun).mockResolvedValue({ ...summary(1), report: { unchanged: 0, conflicts: 0, duplicates: 0, skipped: 0, missing: 0, records: null } })
+    const { result } = renderHook(() => useImportRuns(vi.fn()))
+    await waitFor(() => expect(result.current.phase).toBe("ready"))
+
+    await act(async () => {
+      await result.current.toggleReport(1)
+    })
+    expect(result.current.openRunId).toBe(1)
+    expect(result.current.report?.report?.records).toBeNull()
   })
 
   it("keeps the report closed and sets an error when it cannot be loaded", async () => {

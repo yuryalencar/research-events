@@ -147,7 +147,7 @@ function ReportView({ report }: ReportViewProps): JSX.Element {
       </dl>
       <h3 className="text-sm font-semibold text-foreground">{t("recordsTitle")}</h3>
       <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
-        {data.records.map((record, index) => (
+        {(data.records ?? []).map((record, index) => (
           <li key={`${record.name}-${index}`}>
             <span className="font-medium text-foreground">{record.name}</span> · {OUTCOMES.has(record.outcome) ? t(`outcome_${record.outcome}`) : record.outcome}
             {record.reason ? ` (${record.reason})` : ""}
