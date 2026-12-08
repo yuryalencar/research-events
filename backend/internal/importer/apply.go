@@ -137,16 +137,7 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 // source order, each with its own audit entry (every state change is audited).
 func createDeadlines(tx *gorm.DB, src sourceRow, eventID uint, parsed []parsedDeadline) error {
 	for _, p := range parsed {
-		d := newDeadline(src, eventID, p)
-		if err := tx.Omit("CreatedBy").Create(&d).Error; err != nil {
-			return err
-		}
-		if err := tx.Create(&model.AuditLog{
-			EntityType:  model.AuditEntityDeadline,
-			EntityID:    d.ID,
-			Action:      model.AuditActionDeadlineAdded,
-			ChangedByID: src.SystemUserID,
-		}).Error; err != nil {
+		if _, err := insertDeadline(tx, src, eventID, p); err != nil {
 			return err
 		}
 	}

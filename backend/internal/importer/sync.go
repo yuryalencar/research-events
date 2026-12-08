@@ -262,7 +262,7 @@ func applySync(ctx context.Context, tx *gorm.DB, run runContext, e model.Event, 
 		string(baseline), len(plan.Changes) > 0, e.ID).Error; err != nil {
 		return err
 	}
-	if err := applyDeadlines(ctx, tx, src, e, plan.Deadlines); err != nil {
+	if err := applyDeadlines(ctx, tx, src, e, plan.Deadlines, len(plan.Changes) > 0); err != nil {
 		return err
 	}
 	return recordConflicts(ctx, tx, run, e.ID, plan.conflicted())

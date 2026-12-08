@@ -1791,3 +1791,16 @@ func TestRun_DryRun_ReportsDeadlineChangesWithoutWritingThem(t *testing.T) {
 	assert.Equal(t, 1, report.Updated)
 	assert.Len(t, loadDeadlineHistory(t, tx), 1)
 }
+
+func TestRun_Apply_FieldAndDeadlineChangesInOneRunWriteOneEventAuditEntry(t *testing.T) {
+	tx := beginTx(t)
+	applyDeadlines(t, tx, `["2025-07-18 23:59"]`)
+	changed := strings.Replace(withDeadlines(`["2025-08-01 23:59"]`), "April 12-18, 2026", "April 13-19, 2026", 1)
+
+	_, err := runApply(t, tx, newFixtureRepo(t, changed), rio)
+
+	require.NoError(t, err)
+	var updates int64
+	require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'event' AND entity_id = ? AND action = 'updated'`, importedID(t, tx)).Scan(&updates).Error)
+	assert.Equal(t, int64(1), updates)
+}

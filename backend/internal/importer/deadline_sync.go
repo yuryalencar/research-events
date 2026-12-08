@@ -144,6 +144,15 @@ func newDeadline(src sourceRow, eventID uint, p parsedDeadline) model.Deadline {
 	}
 }
 
+// insertDeadline creates the row for an upstream deadline and its audit entry.
+func insertDeadline(tx *gorm.DB, src sourceRow, eventID uint, p parsedDeadline) (model.Deadline, error) {
+	d := newDeadline(src, eventID, p)
+	if err := tx.Omit("CreatedBy").Create(&d).Error; err != nil {
+		return d, err
+	}
+	return d, auditDeadline(tx, src, d.ID, model.AuditActionDeadlineAdded, nil)
+}
+
 func auditDeadline(tx *gorm.DB, src sourceRow, id uint, action model.AuditAction, diff any) error {
 	entry := model.AuditLog{EntityType: model.AuditEntityDeadline, EntityID: id, Action: action, ChangedByID: src.SystemUserID}
 	if diff != nil {
@@ -157,31 +166,25 @@ func auditDeadline(tx *gorm.DB, src sourceRow, id uint, action model.AuditAction
 }
 
 // applyDeadlines writes a plan inside the caller's transaction. Each change gets a
-// Deadline audit entry, and the Event is attributed to the system user once.
-func applyDeadlines(ctx context.Context, tx *gorm.DB, src sourceRow, e model.Event, plan deadlinePlan) error {
+// Deadline audit entry, and the Event is attributed to the system user once
+// (eventAttributed: applySync already did that in this transaction).
+func applyDeadlines(ctx context.Context, tx *gorm.DB, src sourceRow, e model.Event, plan deadlinePlan, eventAttributed bool) error {
 	if !plan.changed() {
 		return nil
 	}
 	tx = tx.WithContext(ctx)
 	for _, p := range plan.Added {
-		d := newDeadline(src, e.ID, p)
-		if err := tx.Omit("CreatedBy").Create(&d).Error; err != nil {
-			return err
-		}
-		if err := auditDeadline(tx, src, d.ID, model.AuditActionDeadlineAdded, nil); err != nil {
+		if _, err := insertDeadline(tx, src, e.ID, p); err != nil {
 			return err
 		}
 	}
 	for _, s := range plan.Superseded {
-		d := newDeadline(src, e.ID, s.New)
-		if err := tx.Omit("CreatedBy").Create(&d).Error; err != nil {
+		d, err := insertDeadline(tx, src, e.ID, s.New)
+		if err != nil {
 			return err
 		}
 		if err := tx.Model(&model.Deadline{}).Where("id = ?", s.Old.ID).
 			Updates(map[string]any{"is_active": false, "superseded_by_id": d.ID}).Error; err != nil {
-			return err
-		}
-		if err := auditDeadline(tx, src, d.ID, model.AuditActionDeadlineAdded, nil); err != nil {
 			return err
 		}
 		diff := map[string]map[string]string{"deadline": {"before": rowKey(s.Old), "after": parsedKey(s.New)}}
@@ -196,6 +199,9 @@ func applyDeadlines(ctx context.Context, tx *gorm.DB, src sourceRow, e model.Eve
 		if err := auditDeadline(tx, src, d.ID, model.AuditActionDeadlineCancelled, nil); err != nil {
 			return err
 		}
+	}
+	if eventAttributed {
+		return nil
 	}
 	if err := tx.Model(&model.Event{}).Where("id = ?", e.ID).Update("last_updated_by_id", src.SystemUserID).Error; err != nil {
 		return err
