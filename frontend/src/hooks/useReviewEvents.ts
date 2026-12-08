@@ -62,9 +62,17 @@ function useReviewEvents(initialYear: number): UseReviewEventsReturn {
   // 2. Fetch effect — fires on mount and whenever fetchParams changes.
   // fetchParams is always a new object reference from setFetchParams, so the effect
   // re-runs even when individual field values are unchanged (e.g. re-apply same filter).
+  // The "loading" phase is set during render the moment fetchParams changes (the
+  // documented "adjust state when a value changes" pattern), so the effect below
+  // only talks to the network and never sets state synchronously.
+  const [seenParams, setSeenParams] = useState(fetchParams)
+  if (seenParams !== fetchParams) {
+    setSeenParams(fetchParams)
+    setPhase("loading")
+  }
+
   useEffect(() => {
     let isMounted = true
-    setPhase("loading")
 
     const params: ListEventsParams = {
       status: fetchParams.status,

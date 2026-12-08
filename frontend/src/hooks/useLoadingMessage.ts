@@ -28,11 +28,12 @@ function useLoadingMessage(
 ): UseLoadingMessageReturn {
   const [index, setIndex] = useState(0)
 
+  // Reset during render, not in an effect: when loading ends the index goes back
+  // to 0 in the same pass, so the next load starts from message 1 with no extra render.
+  if (!isLoading && index !== 0) setIndex(0)
+
   useEffect(() => {
-    if (!isLoading) {
-      setIndex(0)
-      return
-    }
+    if (!isLoading) return
 
     let intervalId: ReturnType<typeof setInterval> | null = null
 

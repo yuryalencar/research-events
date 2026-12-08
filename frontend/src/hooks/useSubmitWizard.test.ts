@@ -6,6 +6,16 @@ import { submitEvent } from "@/lib/api/events"
 import { ApiError } from "@/lib/api/client"
 import type { SubmitEventResult } from "@/types/api"
 
+// Validation now stores its errors in React state, so it must run inside act() for the
+// re-rendered errors to be visible; this returns the validity flag it computed.
+function runValidation(result: { current: { validateStep2: () => boolean } }): boolean {
+  let valid = false
+  act(() => {
+    valid = result.current.validateStep2()
+  })
+  return valid
+}
+
 vi.mock("@/lib/api/events", () => ({
   submitEvent: vi.fn(),
 }))
@@ -76,7 +86,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("submitterName", "")
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.submitterName).toBeTruthy()
   })
 
@@ -88,7 +98,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("submitterEmail", "")
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.submitterEmail).toBeTruthy()
   })
 
@@ -101,7 +111,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("slug", "ICSE 2026!")
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.slug).toBeTruthy()
   })
 
@@ -114,7 +124,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("endDate", "2026-04-01")
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.endDate).toBeTruthy()
   })
 
@@ -127,7 +137,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("latitude", null)
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.location).toBeTruthy()
   })
 
@@ -137,7 +147,7 @@ describe("useSubmitWizard", () => {
     act(() => fillStep2(result.current))
     act(() => result.current.updateField("topics", []))
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.topics).toBeTruthy()
   })
 
@@ -146,7 +156,7 @@ describe("useSubmitWizard", () => {
     act(() => fillStep2(result.current))
     act(() => result.current.updateField("topics", ["a", "b", "c", "d", "e", "f"]))
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.topics).toBeTruthy()
   })
 
@@ -161,7 +171,7 @@ describe("useSubmitWizard", () => {
 
     act(() => fillStep2(result.current))
 
-    expect(result.current.validateStep2()).toBe(true)
+    expect(runValidation(result)).toBe(true)
     expect(Object.keys(result.current.errors)).toHaveLength(0)
   })
 

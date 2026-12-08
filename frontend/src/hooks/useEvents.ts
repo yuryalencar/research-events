@@ -44,15 +44,25 @@ function useEvents(filters: EventFilters): UseEventsReturn {
   // array, so state updates don't trigger spurious re-fetches.
   const t = useTranslations()
   const tRef = useRef(t)
-  tRef.current = t
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
 
   // 3. Destructure to primitives so the dep array uses stable scalar values
   // instead of the filter object reference (which changes on every render).
   const { year, topic, tier, country, firstDeadlineMonth } = filters
 
+  // Flag loading during render the moment a filter changes, so the effect below
+  // only talks to the network and never sets state synchronously.
+  const filterKey = [year, topic, tier, country, firstDeadlineMonth].join("|")
+  const [seenFilterKey, setSeenFilterKey] = useState(filterKey)
+  if (seenFilterKey !== filterKey) {
+    setSeenFilterKey(filterKey)
+    setIsLoading(true)
+  }
+
   useEffect(() => {
     let isMounted = true
-    setIsLoading(true)
 
     listEvents(toListEventsParams({ year, topic, tier, country, firstDeadlineMonth }))
       .then((result) => {

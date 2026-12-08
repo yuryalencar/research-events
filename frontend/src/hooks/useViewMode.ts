@@ -37,7 +37,9 @@ function useViewMode(onForcedGlobe: () => void): UseViewModeReturn {
   // Stable ref for the callback so the effect dep array never changes even
   // if the caller passes a new function reference on each render.
   const onForcedGlobeRef = useRef(onForcedGlobe)
-  onForcedGlobeRef.current = onForcedGlobe
+  useEffect(() => {
+    onForcedGlobeRef.current = onForcedGlobe
+  }, [onForcedGlobe])
 
   useEffect(() => {
     const wasDesktop = prevIsDesktopRef.current

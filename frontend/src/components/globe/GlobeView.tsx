@@ -52,7 +52,9 @@ function GlobeView({
   // every render. The controls listener is attached once on mount; using a ref
   // ensures its closure always calls the latest prop value.
   const onZoomChangeRef = useRef(onZoomChange)
-  onZoomChangeRef.current = onZoomChange
+  useEffect(() => {
+    onZoomChangeRef.current = onZoomChange
+  }, [onZoomChange])
 
   // Create the globe instance once, on mount.
   useEffect(() => {

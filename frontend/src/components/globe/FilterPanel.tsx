@@ -1,11 +1,12 @@
 "use client"
 
 import type { JSX } from "react"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useLocale, useTranslations } from "next-intl"
 
 import { TIERS } from "@/lib/constants"
 import { COUNTRIES } from "@/lib/countries"
+import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { useTopics } from "@/hooks/useTopics"
 import type { UseFiltersReturn } from "@/hooks/useFilters"
 
@@ -30,11 +31,11 @@ function FilterPanel({ filters }: FilterPanelProps): JSX.Element {
   // The panel starts expanded on desktop and collapsed on mobile, but only
   // after mount (SSR snapshot always returns false, so we can't use
   // useMediaQuery's return value as useState initializer).
-  const [isOpen, setIsOpen] = useState(false)
-
-  useEffect(() => {
-    setIsOpen(window.matchMedia(DESKTOP_QUERY).matches)
-  }, [])
+  // The panel follows the viewport (open on desktop, closed on mobile) until the user
+  // toggles it; from then on their choice wins. Derived, so no state is set in an effect.
+  const isDesktop = useMediaQuery(DESKTOP_QUERY)
+  const [userOpen, setUserOpen] = useState<boolean | null>(null)
+  const isOpen = userOpen ?? isDesktop
 
   // Month names re-computed when the active locale changes. First letter is
   // capitalised because some locales (e.g. pt) return lowercase month names.
@@ -63,7 +64,7 @@ function FilterPanel({ filters }: FilterPanelProps): JSX.Element {
   function handleApply(): void {
     apply()
     if (!window.matchMedia(DESKTOP_QUERY).matches) {
-      setIsOpen(false)
+      setUserOpen(false)
     }
   }
 
@@ -74,7 +75,7 @@ function FilterPanel({ filters }: FilterPanelProps): JSX.Element {
         type="button"
         aria-label={t("toggleLabel")}
         aria-expanded={isOpen}
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => setUserOpen(!isOpen)}
         className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow-md backdrop-blur-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         {/* Filter icon (funnel) */}

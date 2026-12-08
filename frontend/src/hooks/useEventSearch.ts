@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 
 import { listEvents } from "@/lib/api/events"
 import type { EventListItem } from "@/types/api"
@@ -34,7 +34,7 @@ interface UseEventSearchReturn {
 function useEventSearch(pageSize = 10): UseEventSearchReturn {
   // Stable initial year — captured once on mount so clear() always resets to
   // the year the hook was first rendered, not the current year on each call.
-  const initialYearRef = useRef(new Date().getFullYear())
+  const [initialYear] = useState(() => new Date().getFullYear())
 
   const [events, setEvents] = useState<EventListItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -44,12 +44,12 @@ function useEventSearch(pageSize = 10): UseEventSearchReturn {
   const [searchText, setSearchText] = useState("")
 
   // draftYear: what the user has typed in the year field (not yet fetched).
-  const [draftYear, setDraftYear] = useState(initialYearRef.current)
+  const [draftYear, setDraftYear] = useState(initialYear)
 
   // appliedYear + revision: what was last committed via apply() / clear().
   // revision increments to force a re-fetch even when appliedYear and page
   // are unchanged (e.g. the user presses Apply twice in a row).
-  const [appliedYear, setAppliedYear] = useState(initialYearRef.current)
+  const [appliedYear, setAppliedYear] = useState(initialYear)
   const [revision, setRevision] = useState(0)
 
   useEffect(() => {
@@ -96,13 +96,13 @@ function useEventSearch(pageSize = 10): UseEventSearchReturn {
 
   // Spec: "All search fields cleared + Apply → re-fetch page 1 with no filter"
   const clear = useCallback((): void => {
-    const year = initialYearRef.current
+    const year = initialYear
     setSearchText("")
     setDraftYear(year)
     setAppliedYear(year)
     setPage(1)
     setRevision(r => r + 1)
-  }, [])
+  }, [initialYear])
 
   // Spec: "Previous/Next re-fetch at the new page number without resetting filters"
   const goToPage = useCallback((newPage: number): void => {

@@ -56,6 +56,10 @@ function useSessionGuard(requiredRole: string): UseSessionGuardReturn {
       }
 
       // Trust localStorage immediately — gives instant display without a spinner.
+      // localStorage is browser-only, so it can only be read after mount (reading it
+      // during render would break hydration); this is the one-time sync from that
+      // external store, not a derived value.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setUser(parsed)
 
       // Background: validate the token. apiPrivateRequest already retries once

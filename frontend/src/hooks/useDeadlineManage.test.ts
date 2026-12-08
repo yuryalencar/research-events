@@ -6,6 +6,16 @@ import { cancelDeadline, supersedeDeadline, addDeadlines } from "@/lib/api/event
 import { ApiError } from "@/lib/api/client"
 import type { DeadlineResponse, EventListItem, DeadlineType } from "@/types/api"
 
+// Validation now stores its errors in React state, so it must run inside act() for the
+// re-rendered errors to be visible; this returns the validity flag it computed.
+function runValidation(result: { current: { validate: () => boolean } }): boolean {
+  let valid = false
+  act(() => {
+    valid = result.current.validate()
+  })
+  return valid
+}
+
 vi.mock("@/lib/api/events", () => ({
   cancelDeadline: vi.fn(),
   supersedeDeadline: vi.fn(),
@@ -485,7 +495,7 @@ describe("useDeadlineManage", () => {
 
       act(() => result.current.updateContributor("email", "alice@example.com"))
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors["contributor.name"]).toBeTruthy()
     })
 
@@ -494,7 +504,7 @@ describe("useDeadlineManage", () => {
 
       act(() => result.current.updateContributor("name", "Alice"))
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors["contributor.email"]).toBeTruthy()
     })
 
@@ -506,7 +516,7 @@ describe("useDeadlineManage", () => {
         result.current.updateContributor("email", "not-an-email")
       })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors["contributor.email"]).toBeTruthy()
     })
 
@@ -515,7 +525,7 @@ describe("useDeadlineManage", () => {
 
       fillContributor(result)
 
-      expect(result.current.validate()).toBe(true)
+      expect(runValidation(result)).toBe(true)
       expect(Object.keys(result.current.errors)).toHaveLength(0)
     })
 
@@ -527,7 +537,7 @@ describe("useDeadlineManage", () => {
       fillContributor(result)
       const localId = addValidNewDeadline(result, { type: "" })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors[`new.${localId}.type`]).toBeTruthy()
     })
 
@@ -536,7 +546,7 @@ describe("useDeadlineManage", () => {
       fillContributor(result)
       const localId = addValidNewDeadline(result, { description: "" })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors[`new.${localId}.description`]).toBeTruthy()
     })
 
@@ -545,7 +555,7 @@ describe("useDeadlineManage", () => {
       fillContributor(result)
       const localId = addValidNewDeadline(result, { date: "" })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors[`new.${localId}.date`]).toBeTruthy()
     })
 
@@ -555,7 +565,7 @@ describe("useDeadlineManage", () => {
       fillContributor(result)
       const localId = addValidNewDeadline(result, { date: "2026-12-01" })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors[`new.${localId}.date`]).toBeTruthy()
     })
 
@@ -565,7 +575,7 @@ describe("useDeadlineManage", () => {
       fillContributor(result)
       const localId = addValidNewDeadline(result, { time: "25:00" })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors[`new.${localId}.time`]).toBeTruthy()
     })
 
@@ -574,7 +584,7 @@ describe("useDeadlineManage", () => {
       fillContributor(result)
       addValidNewDeadline(result, { time: "14:30" })
 
-      expect(result.current.validate()).toBe(true)
+      expect(runValidation(result)).toBe(true)
     })
 
     it("returns true for a valid new deadline when time is omitted (time is optional)", () => {
@@ -582,7 +592,7 @@ describe("useDeadlineManage", () => {
       fillContributor(result)
       addValidNewDeadline(result) // no time override → stays ""
 
-      expect(result.current.validate()).toBe(true)
+      expect(runValidation(result)).toBe(true)
     })
 
     // --- supersede card validation ---
@@ -598,7 +608,7 @@ describe("useDeadlineManage", () => {
         result.current.updateSupersede(10, "date", "")
       })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors["supersede.10.date"]).toBeTruthy()
     })
 
@@ -613,7 +623,7 @@ describe("useDeadlineManage", () => {
         result.current.updateSupersede(10, "date", "2026-12-01")
       })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors["supersede.10.date"]).toBeTruthy()
     })
 
@@ -627,7 +637,7 @@ describe("useDeadlineManage", () => {
         result.current.updateSupersede(10, "time", "9:5")
       })
 
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors["supersede.10.time"]).toBeTruthy()
     })
 
@@ -641,7 +651,7 @@ describe("useDeadlineManage", () => {
         result.current.updateSupersede(10, "date", "2026-10-15")
       })
 
-      expect(result.current.validate()).toBe(true)
+      expect(runValidation(result)).toBe(true)
     })
 
     // --- scoping: only validate deadlines that need it ---
@@ -652,7 +662,7 @@ describe("useDeadlineManage", () => {
       fillContributor(result)
       // deadline 10 stays in default mode — no edit entered
 
-      expect(result.current.validate()).toBe(true)
+      expect(runValidation(result)).toBe(true)
       expect(result.current.errors["supersede.10.date"]).toBeFalsy()
     })
 
@@ -663,7 +673,7 @@ describe("useDeadlineManage", () => {
 
       act(() => result.current.cancelDeadlineLocal(10))
 
-      expect(result.current.validate()).toBe(true)
+      expect(runValidation(result)).toBe(true)
       expect(result.current.errors["supersede.10.date"]).toBeFalsy()
     })
 
@@ -682,12 +692,12 @@ describe("useDeadlineManage", () => {
 
       act(() => result.current.updateContributor("email", "alice@example.com"))
       // name is empty → first validate fails
-      expect(result.current.validate()).toBe(false)
+      expect(runValidation(result)).toBe(false)
       expect(result.current.errors["contributor.name"]).toBeTruthy()
 
       // fix name, validate again → error clears
       act(() => result.current.updateContributor("name", "Alice"))
-      expect(result.current.validate()).toBe(true)
+      expect(runValidation(result)).toBe(true)
       expect(result.current.errors["contributor.name"]).toBeFalsy()
     })
   })

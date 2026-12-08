@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react"
+import { useState, useCallback } from "react"
 
 import { submitEvent } from "@/lib/api/events"
 import { ApiError } from "@/lib/api/client"
@@ -145,10 +145,7 @@ function computeErrors(data: WizardFormData): WizardErrors {
 // useSubmitWizard manages the 3-step event submission wizard: step navigation,
 // form data, validation, and API submission.
 //
-// errors are stored in a useRef and mutated in place so that validateStep2()
-// results are immediately visible to callers without waiting for a React
-// re-render. A separate counter state (errorVersion) triggers re-renders so
-// that components observe the change on the next paint.
+// errors are plain state, replaced wholesale by every validation.
 function useSubmitWizard(): UseSubmitWizardReturn {
   const [step, setStep] = useState<WizardStep>(1)
   const [formData, setFormData] = useState<WizardFormData>(initialFormData)
@@ -156,18 +153,12 @@ function useSubmitWizard(): UseSubmitWizardReturn {
   const [submittedEvent, setSubmittedEvent] = useState<SubmitEventResult | null>(null)
   const [bannerError, setBannerError] = useState<string | null>(null)
 
-  // Errors live in a ref so that validateStep2() callers see the updated
-  // value immediately (same object reference — in-place mutation).
-  const errorsRef = useRef<WizardErrors>({})
-  const [, setErrorVersion] = useState(0)
+  // Errors are plain state: every validation replaces the whole object, so the
+  // component re-renders with the new errors and never reads a ref during render.
+  const [errors, setErrors] = useState<WizardErrors>({})
 
   const applyErrors = useCallback((newErrors: WizardErrors): void => {
-    const current = errorsRef.current
-    Object.keys(current).forEach(k => {
-      delete (current as Record<string, string>)[k]
-    })
-    Object.assign(current, newErrors)
-    setErrorVersion(v => v + 1)
+    setErrors({ ...newErrors })
   }, [])
 
   const goToStep = useCallback((s: WizardStep): void => {
@@ -280,7 +271,7 @@ function useSubmitWizard(): UseSubmitWizardReturn {
   return {
     step,
     formData,
-    errors: errorsRef.current,
+    errors,
     isSubmitting,
     submittedEvent,
     bannerError,

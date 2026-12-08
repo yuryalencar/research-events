@@ -1,13 +1,13 @@
 "use client"
 
 import type { JSX } from "react"
-import { useState, useEffect } from "react"
+import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useLocale, useTranslations } from "next-intl"
 
 import { ReviewWizard } from "@/components/manage/review/ReviewWizard"
-import type { EventListItem } from "@/types/api"
 import { useSessionGuard } from "@/hooks/useSessionGuard"
+import { useStoredEvent } from "@/hooks/useStoredEvent"
 
 // --- Component ---
 
@@ -17,22 +17,12 @@ export default function AdminReviewPage(): JSX.Element {
   const router = useRouter()
 
   const { user } = useSessionGuard("admin")
-  const [event, setEvent] = useState<EventListItem | null>(null)
+  const { event, status } = useStoredEvent("manage_review_event")
 
   // Event guard runs only once the auth guard has resolved a valid user.
   useEffect(() => {
-    if (!user) return
-    try {
-      const raw = sessionStorage.getItem("manage_review_event")
-      if (!raw) {
-        router.replace(`/${locale}/manage/admin`)
-        return
-      }
-      setEvent(JSON.parse(raw) as EventListItem)
-    } catch {
-      router.replace(`/${locale}/manage/admin`)
-    }
-  }, [user, locale, router])
+    if (user && status === "missing") router.replace(`/${locale}/manage/admin`)
+  }, [user, status, locale, router])
 
   if (!user || !event) {
     return (

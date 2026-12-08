@@ -79,6 +79,9 @@ function useSelectedEvent(events: EventListItem[]): UseSelectedEventReturn {
 
     const found = events.find((e) => e.slug === slug)
     if (found) {
+      // One-time sync from the URL (an external store) once the events have loaded,
+      // guarded by slugResolvedRef so it never runs again.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedEvent(found)
     } else {
       // Slug present in URL but no matching event — remove silently.
