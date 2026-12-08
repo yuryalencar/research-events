@@ -17,9 +17,6 @@ type Place struct {
 	Reason  string
 	// OnlineOnly marks a place with no physical venue: such a record stays off the globe.
 	OnlineOnly bool
-	// Hybrid marks a place that named both a physical venue and an online option;
-	// City/Region/Country then describe the physical venue only.
-	Hybrid bool
 }
 
 // countryAliases maps common spellings to one canonical country name, so the
@@ -55,7 +52,7 @@ func NormalizePlace(raw string) Place {
 			out.Reason = "online-only conference (stays off the globe)"
 			return out
 		}
-		out.Hybrid = true
+		// Hybrid: an online option next to a physical venue. Only the venue is kept.
 		text = physical
 	}
 
