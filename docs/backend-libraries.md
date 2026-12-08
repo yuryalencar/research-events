@@ -84,7 +84,7 @@ lookup — the signature proves it was issued by us.
 
 **Why JWT (stateless auth):**
 - No server-side session storage needed
-- Works well with stateless deploys (Fly.io can run multiple instances)
+- Works well with stateless deploys (Render can run multiple instances)
 - Token is stored in an HTTP-only cookie — not accessible to JavaScript (XSS protection)
 
 **Why HTTP-only cookie (not localStorage):**
@@ -104,7 +104,7 @@ lookup — the signature proves it was issued by us.
 **What it is:** Loads a `.env` file into environment variables at startup.
 
 **Why it exists:** Go's standard library has no built-in `.env` file support.
-In production, env vars are set by the platform (Fly.io secrets). In development,
+In production, env vars are set by the platform (Render environment variables). In development,
 you'd have to `export DATABASE_URL=...` manually before every `go run`. Godotenv
 automates this by reading `backend/.env` and calling `os.Setenv` for each line.
 

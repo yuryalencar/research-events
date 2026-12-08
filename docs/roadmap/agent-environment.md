@@ -38,7 +38,7 @@ Done when a failing commit gate blocks the merge.
   behind one-line pointers.
 - [ ] Remove or supersede the Pair Programming phase gates (the skill flow
   `/implement`, `/tdd`, `/code-review` replaced them).
-- [ ] Fix the stale Fly.io lines (deploy is Render, with Neon and Vercel).
+- [x] Fix the stale Fly.io lines (deploy is Render, with Neon and Vercel).
 
 Done when `CLAUDE.md` is short enough to read in one pass.
 
