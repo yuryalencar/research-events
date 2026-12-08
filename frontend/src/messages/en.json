@@ -42,7 +42,8 @@
     "TOPIC_NOT_FOUND": "This topic no longer exists.",
     "TOPIC_NAME_TAKEN": "A topic with this name already exists.",
     "TOPIC_UNCHANGED": "The topic already has this name.",
-    "TOPIC_ALREADY_RETIRED": "This topic is already retired."
+    "TOPIC_ALREADY_RETIRED": "This topic is already retired.",
+    "IMPORT_REVIEW_NOT_FOUND": "This import review no longer exists or was already resolved."
   },
   "home": {
     "loadingStep1": "Loading events…",
@@ -320,7 +321,8 @@
       "empty": "No events match the current filters.",
       "errorLoad": "Failed to load events. Try again.",
       "manageUsersLink": "Manage Users",
-      "manageTopicsLink": "Manage Topics"
+      "manageTopicsLink": "Manage Topics",
+      "manageImportReviewsLink": "Import reviews"
     },
     "review": {
       "stepIndicator": "Step {current} of {total}",
@@ -494,6 +496,31 @@
       "retireConfirmButton": "Retire topic",
       "nameHint": "The slug is generated from the name and never changes when you rename.",
       "crashMessage": "Something went wrong loading topics.",
+      "crashRetry": "Try again"
+    },
+    "importReviews": {
+      "title": "Import reviews",
+      "backLink": "← Back to Dashboard",
+      "loading": "Loading import reviews…",
+      "errorLoad": "Failed to load import reviews. Try again.",
+      "empty": "No imported events are waiting for review.",
+      "kindDuplicate": "Possible duplicate",
+      "kindUrlChange": "Possible URL change",
+      "waitingLabel": "Imported, waiting",
+      "existingLabel": "Existing event",
+      "yearLabel": "Year",
+      "statusLabel": "Status",
+      "websiteLabel": "Website",
+      "hintDuplicate": "The imported event stays pending. Approve or reject it from the review queue; it is never merged automatically.",
+      "hintUrlChange": "If this is the same conference under a new website, approve the match: the old event is kept and takes the new website on the next import, and the pending copy is rejected.",
+      "queueLink": "Open the review queue",
+      "approveButton": "Approve match",
+      "approving": "Approving…",
+      "confirmTitle": "Approve this match?",
+      "confirmBody": "\"{pending}\" is the same conference as \"{existing}\". The pending copy will be rejected and the existing event will take the new website on the next import.",
+      "confirmButton": "Approve match",
+      "cancelButton": "Cancel",
+      "crashMessage": "Something went wrong loading import reviews.",
       "crashRetry": "Try again"
     }
   },

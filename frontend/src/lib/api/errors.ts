@@ -74,6 +74,7 @@ const KNOWN_CODES = new Set([
   "TOPIC_NAME_TAKEN",
   "TOPIC_UNCHANGED",
   "TOPIC_ALREADY_RETIRED",
+  "IMPORT_REVIEW_NOT_FOUND",
 ])
 
 // --- Export ---

@@ -12,6 +12,7 @@ import type {
   ResetUserPasswordInput,
   ResetUserPasswordResult,
   Topic,
+  ImportReview,
 } from "@/types/api"
 
 // --- Public API ---
@@ -102,6 +103,18 @@ async function retireTopic(id: number): Promise<Topic> {
   return apiPrivateRequest<Topic>(`/api/v1/admin/topics/${id}/retire`, { method: "POST" })
 }
 
+// listImportReviews fetches the imported Events waiting on an admin because they
+// may duplicate another Event. Admin/moderator only.
+async function listImportReviews(): Promise<ImportReview[]> {
+  return apiPrivateRequest<ImportReview[]>("/api/v1/admin/import-reviews")
+}
+
+// approveImportMatch confirms that a pending imported Event is an existing Event
+// under a new upstream URL (url_change reviews only). Admin/moderator only.
+async function approveImportMatch(id: number): Promise<void> {
+  await apiPrivateRequest<null>(`/api/v1/admin/import-reviews/${id}/approve-match`, { method: "POST" })
+}
+
 // --- Export ---
 
 export {
@@ -115,4 +128,6 @@ export {
   createTopic,
   renameTopic,
   retireTopic,
+  listImportReviews,
+  approveImportMatch,
 }

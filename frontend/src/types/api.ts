@@ -51,6 +51,30 @@ interface Topic {
   retired_at?: string | null
 }
 
+// --- Import reviews: GET /api/v1/admin/import-reviews ---
+
+// An imported Event that waits for an admin because it may be the same conference
+// as another Event. "duplicate": the other Event is a Submission or another Source's.
+// "url_change": it is the same Source's Event under another website.
+type ImportReviewKind = "duplicate" | "url_change"
+
+interface ReviewedEvent {
+  id: number
+  name: string
+  year: number
+  website_url: string
+  status: EventStatus
+}
+
+interface ImportReview {
+  id: number
+  kind: ImportReviewKind
+  reason: string
+  event: ReviewedEvent // the pending imported Event
+  related_event: ReviewedEvent // the existing Event it looks like
+  created_at: string
+}
+
 // --- Events: GET /api/v1/events ---
 
 interface ListEventsParams {
@@ -326,6 +350,9 @@ export type {
   UserSummary,
   DeadlineResponse,
   Topic,
+  ImportReview,
+  ImportReviewKind,
+  ReviewedEvent,
   ListEventsParams,
   EventListItem,
   SubmitterInput,

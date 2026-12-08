@@ -12,6 +12,8 @@ import {
   createTopic,
   renameTopic,
   retireTopic,
+  listImportReviews,
+  approveImportMatch,
 } from "./admin"
 import type {
   ReviewEventInput,
@@ -196,5 +198,26 @@ describe("retireTopic", () => {
     await retireTopic(3)
 
     expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/topics/3/retire", { method: "POST" })
+  })
+})
+
+describe("listImportReviews", () => {
+  it("gets /api/v1/admin/import-reviews via apiPrivateRequest", async () => {
+    vi.mocked(apiPrivateRequest).mockResolvedValue([])
+
+    const data = await listImportReviews()
+
+    expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/import-reviews")
+    expect(data).toEqual([])
+  })
+})
+
+describe("approveImportMatch", () => {
+  it("posts /api/v1/admin/import-reviews/{id}/approve-match via apiPrivateRequest", async () => {
+    vi.mocked(apiPrivateRequest).mockResolvedValue(null)
+
+    await approveImportMatch(5)
+
+    expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/import-reviews/5/approve-match", { method: "POST" })
   })
 })

@@ -42,7 +42,8 @@
     "TOPIC_NOT_FOUND": "Este tópico não existe mais.",
     "TOPIC_NAME_TAKEN": "Já existe um tópico com este nome.",
     "TOPIC_UNCHANGED": "O tópico já tem este nome.",
-    "TOPIC_ALREADY_RETIRED": "Este tópico já está aposentado."
+    "TOPIC_ALREADY_RETIRED": "Este tópico já está aposentado.",
+    "IMPORT_REVIEW_NOT_FOUND": "Esta revisão de importação não existe mais ou já foi resolvida."
   },
   "home": {
     "loadingStep1": "Carregando eventos…",
@@ -320,7 +321,8 @@
       "empty": "Nenhum evento corresponde aos filtros atuais.",
       "errorLoad": "Falha ao carregar eventos. Tente novamente.",
       "manageUsersLink": "Gerenciar Usuários",
-      "manageTopicsLink": "Gerenciar Tópicos"
+      "manageTopicsLink": "Gerenciar Tópicos",
+      "manageImportReviewsLink": "Revisões de importação"
     },
     "review": {
       "stepIndicator": "Passo {current} de {total}",
@@ -494,6 +496,31 @@
       "retireConfirmButton": "Aposentar tópico",
       "nameHint": "O slug é gerado a partir do nome e nunca muda ao renomear.",
       "crashMessage": "Algo deu errado ao carregar os tópicos.",
+      "crashRetry": "Tentar novamente"
+    },
+    "importReviews": {
+      "title": "Revisões de importação",
+      "backLink": "← Voltar ao painel",
+      "loading": "Carregando revisões de importação…",
+      "errorLoad": "Falha ao carregar as revisões de importação. Tente novamente.",
+      "empty": "Nenhum evento importado aguarda revisão.",
+      "kindDuplicate": "Possível duplicata",
+      "kindUrlChange": "Possível mudança de URL",
+      "waitingLabel": "Importado, em espera",
+      "existingLabel": "Evento existente",
+      "yearLabel": "Ano",
+      "statusLabel": "Status",
+      "websiteLabel": "Site",
+      "hintDuplicate": "O evento importado continua pendente. Aprove ou rejeite na fila de revisão; ele nunca é mesclado automaticamente.",
+      "hintUrlChange": "Se for a mesma conferência com um novo site, aprove a correspondência: o evento antigo é mantido e recebe o novo site na próxima importação, e a cópia pendente é rejeitada.",
+      "queueLink": "Abrir a fila de revisão",
+      "approveButton": "Aprovar correspondência",
+      "approving": "Aprovando…",
+      "confirmTitle": "Aprovar esta correspondência?",
+      "confirmBody": "\"{pending}\" é a mesma conferência que \"{existing}\". A cópia pendente será rejeitada e o evento existente receberá o novo site na próxima importação.",
+      "confirmButton": "Aprovar correspondência",
+      "cancelButton": "Cancelar",
+      "crashMessage": "Algo deu errado ao carregar as revisões de importação.",
       "crashRetry": "Tentar novamente"
     }
   },

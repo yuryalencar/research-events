@@ -51,7 +51,7 @@ func TestAdminImportReviewHandler_List_IdentifiesBothRecords(t *testing.T) {
 	rec := doImportReview(f, http.MethodGet, "/api/v1/admin/import-reviews")
 
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"reviews":[{"id":3,"kind":"duplicate","reason":"likely duplicate",
+	assert.JSONEq(t, `{"code":"IMPORT_REVIEWS_LISTED","data":[{"id":3,"kind":"duplicate","reason":"likely duplicate",
 		"event":{"id":10,"name":"ICSE","year":0,"website_url":"","status":"pending"},
 		"related_event":{"id":4,"name":"ICSE","year":0,"website_url":"","status":"approved"},
 		"created_at":"0001-01-01T00:00:00Z"}]}`, rec.Body.String())
@@ -61,13 +61,14 @@ func TestAdminImportReviewHandler_ApproveMatch(t *testing.T) {
 	t.Run("approves as the signed-in admin", func(t *testing.T) {
 		f := &fakeImportReviews{}
 		rec := doImportReview(f, http.MethodPost, "/api/v1/admin/import-reviews/3/approve-match")
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, [2]uint{3, 7}, f.approved)
 	})
 	t.Run("404 when the review is missing, resolved or not a URL change", func(t *testing.T) {
 		f := &fakeImportReviews{err: importer.ErrReviewNotApprovable}
 		rec := doImportReview(f, http.MethodPost, "/api/v1/admin/import-reviews/3/approve-match")
 		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assert.Contains(t, rec.Body.String(), "IMPORT_REVIEW_NOT_FOUND")
 	})
 	t.Run("400 for a non-numeric id", func(t *testing.T) {
 		rec := doImportReview(&fakeImportReviews{}, http.MethodPost, "/api/v1/admin/import-reviews/x/approve-match")

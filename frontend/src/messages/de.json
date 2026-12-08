@@ -42,7 +42,8 @@
     "TOPIC_NOT_FOUND": "Dieses Thema existiert nicht mehr.",
     "TOPIC_NAME_TAKEN": "Ein Thema mit diesem Namen existiert bereits.",
     "TOPIC_UNCHANGED": "Das Thema hat bereits diesen Namen.",
-    "TOPIC_ALREADY_RETIRED": "Dieses Thema ist bereits stillgelegt."
+    "TOPIC_ALREADY_RETIRED": "Dieses Thema ist bereits stillgelegt.",
+    "IMPORT_REVIEW_NOT_FOUND": "Diese Importprüfung existiert nicht mehr oder wurde bereits erledigt."
   },
   "home": {
     "loadingStep1": "Ereignisse werden geladen…",
@@ -320,7 +321,8 @@
       "empty": "Keine Ereignisse entsprechen den aktuellen Filtern.",
       "errorLoad": "Ereignisse konnten nicht geladen werden. Erneut versuchen.",
       "manageUsersLink": "Benutzer verwalten",
-      "manageTopicsLink": "Themen verwalten"
+      "manageTopicsLink": "Themen verwalten",
+      "manageImportReviewsLink": "Importprüfungen"
     },
     "review": {
       "stepIndicator": "Schritt {current} von {total}",
@@ -494,6 +496,31 @@
       "retireConfirmButton": "Thema stilllegen",
       "nameHint": "Der Slug wird aus dem Namen erzeugt und ändert sich beim Umbenennen nie.",
       "crashMessage": "Beim Laden der Themen ist etwas schiefgelaufen.",
+      "crashRetry": "Erneut versuchen"
+    },
+    "importReviews": {
+      "title": "Importprüfungen",
+      "backLink": "← Zurück zum Dashboard",
+      "loading": "Importprüfungen werden geladen…",
+      "errorLoad": "Importprüfungen konnten nicht geladen werden. Bitte erneut versuchen.",
+      "empty": "Kein importiertes Event wartet auf Prüfung.",
+      "kindDuplicate": "Mögliches Duplikat",
+      "kindUrlChange": "Mögliche URL-Änderung",
+      "waitingLabel": "Importiert, wartet",
+      "existingLabel": "Bestehendes Event",
+      "yearLabel": "Jahr",
+      "statusLabel": "Status",
+      "websiteLabel": "Website",
+      "hintDuplicate": "Das importierte Event bleibt ausstehend. Genehmige oder lehne es in der Prüfwarteschlange ab; es wird nie automatisch zusammengeführt.",
+      "hintUrlChange": "Ist es dieselbe Konferenz mit neuer Website, bestätige die Zuordnung: Das alte Event bleibt erhalten und übernimmt beim nächsten Import die neue Website, die ausstehende Kopie wird abgelehnt.",
+      "queueLink": "Prüfwarteschlange öffnen",
+      "approveButton": "Zuordnung bestätigen",
+      "approving": "Wird bestätigt…",
+      "confirmTitle": "Diese Zuordnung bestätigen?",
+      "confirmBody": "„{pending}“ ist dieselbe Konferenz wie „{existing}“. Die ausstehende Kopie wird abgelehnt und das bestehende Event übernimmt beim nächsten Import die neue Website.",
+      "confirmButton": "Zuordnung bestätigen",
+      "cancelButton": "Abbrechen",
+      "crashMessage": "Beim Laden der Importprüfungen ist etwas schiefgelaufen.",
       "crashRetry": "Erneut versuchen"
     }
   },
