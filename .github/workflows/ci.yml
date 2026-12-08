@@ -52,7 +52,9 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json # version comes from its "packageManager"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
