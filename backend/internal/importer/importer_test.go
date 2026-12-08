@@ -1620,3 +1620,33 @@ func TestRun_Apply_AdminEditedTierAndTopicsAreNotImporterOwnedSoTheEventIsUnchan
 	require.NoError(t, err)
 	assert.Equal(t, 1, report.Unchanged)
 }
+
+func TestMigration_SeedsTheBaselineOfEventsImportedBeforeSyncExisted(t *testing.T) {
+	// The seeded baseline must equal what sync.go would store, or the first re-run would report phantom changes.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	var stored string
+	require.NoError(t, tx.Raw(`SELECT synced::text FROM import_records`).Scan(&stored).Error)
+	require.NoError(t, tx.Exec(`UPDATE import_records SET synced = NULL`).Error)
+
+	_, file, _, _ := runtime.Caller(0)
+	sqlText, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../migrations/022_seed_import_sync_baseline.sql"))
+	require.NoError(t, err)
+	up := strings.SplitN(strings.SplitN(string(sqlText), "-- +goose StatementBegin", 2)[1], "-- +goose StatementEnd", 2)[0]
+	require.NoError(t, tx.Exec(up).Error)
+
+	var seeded map[string]string
+	var seededRaw string
+	require.NoError(t, tx.Raw(`SELECT synced::text FROM import_records`).Scan(&seededRaw).Error)
+	require.NoError(t, json.Unmarshal([]byte(seededRaw), &seeded))
+	var want map[string]string
+	require.NoError(t, json.Unmarshal([]byte(stored), &want))
+	delete(want, "precision")
+	assert.Equal(t, want, seeded)
+
+	report, err := runApply(t, tx, newFixtureRepo(t, withNote("Upstream rewrote this")), rio)
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Updated, "a seeded Event syncs untouched fields instead of conflicting")
+}
