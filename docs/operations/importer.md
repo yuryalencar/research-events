@@ -33,7 +33,8 @@ Setup, once:
 1. In Render: **New → Blueprint**, pick this repo; it creates the cron job.
 2. Set the secrets marked `sync: false`: `DATABASE_URL` (the same Neon database
    as the API) and `NOMINATIM_USER_AGENT`.
-3. Leave `IMPORT_PERMISSION_REF` empty until permission is recorded (next section).
+3. Do **not** add `IMPORT_PERMISSION_REF` until permission is recorded (next section).
+   The blueprint omits it on purpose: a placeholder value would open the gate.
 4. Trigger a manual run from the dashboard to verify (see Monitoring).
 
 The cron build needs `git` at run time (the importer clones the Source). Render's
@@ -47,10 +48,12 @@ before the first production import. The CLI enforces this:
 
 - `ENV=production` + `-apply` + empty `IMPORT_PERMISSION_REF` → refuses, exit `2`.
 - Dry runs are never blocked, and neither is any non-production environment.
+  The gate keys off `ENV`; if `ENV` is unset it counts as development, so always
+  set `ENV=production` on any production-pointing job (the blueprint does).
 
 To record permission: get it in writing (issue comment or email from the
 maintainers), store the link or note somewhere durable (for example a comment on
-issue #1), then set `IMPORT_PERMISSION_REF` to that link on the cron job. Until
+issue #1), then add `IMPORT_PERMISSION_REF` with that link to the cron job in the Render dashboard. Until
 then the scheduled job exits `2` each day, which is expected.
 
 Imported Events always show attribution ("Data from se-deadlines", linking to the

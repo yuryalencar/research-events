@@ -17,7 +17,8 @@ services:
         value: production
       - key: DATABASE_URL
         sync: false # set in the dashboard (Neon connection string)
-      - key: IMPORT_PERMISSION_REF
-        sync: false # leave EMPTY until upstream written permission is recorded
+      # IMPORT_PERMISSION_REF is deliberately NOT declared: add it in the Render
+      # dashboard only once upstream written permission is recorded. Declaring it
+      # here could force a placeholder value that would open the production gate.
       - key: NOMINATIM_USER_AGENT
         sync: false # e.g. "research-events-importer/1.0 (contact: <maintainer email>)"
