@@ -44,7 +44,7 @@ jobs:
       # quiet instead of failing red every day. Manual runs still hit the gate.
       - name: Skip scheduled run until permission is recorded
         if: github.event_name == 'schedule' && env.IMPORT_PERMISSION_REF == ''
-        run: echo "::notice::Scheduled import skipped: IMPORT_PERMISSION_REF is not set."
+        run: 'echo "::notice::Scheduled import skipped, IMPORT_PERMISSION_REF is not set."'
 
       - uses: actions/checkout@v4
         if: github.event_name != 'schedule' || env.IMPORT_PERMISSION_REF != ''
