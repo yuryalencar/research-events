@@ -72,6 +72,42 @@ interface ImportReview {
   reason: string
   event: ReviewedEvent // the pending imported Event
   related_event: ReviewedEvent // the existing Event it looks like
+  source_key: string // which Source the pending Event came from
+  source_record_key: string // that Source's own key for the upstream row
+  created_at: string
+}
+
+// ImportConflict is a field changed upstream and by a human since the last sync.
+// The Event keeps the human value until an admin chooses a side (ticket #16).
+interface ImportConflict {
+  id: number
+  field: string
+  base_value: string
+  current_value: string
+  upstream_value: string
+  event: ReviewedEvent
+  source_key: string
+  source_record_key: string
+  created_at: string
+}
+
+type ConflictChoice = "current" | "upstream"
+
+// HeldReason is one failed clean check of a held record, with a stable code.
+interface HeldReason {
+  code: string
+  text: string
+}
+
+// HeldRecord is an upstream row that could not be published cleanly. It is not an
+// Event: nothing is invented, so the queue only shows what was wrong.
+interface HeldRecord {
+  id: number
+  name: string
+  year: number
+  website_url: string
+  source_key: string
+  reasons: HeldReason[]
   created_at: string
 }
 
@@ -360,6 +396,10 @@ export type {
   Topic,
   ImportReview,
   ImportReviewKind,
+  ImportConflict,
+  ConflictChoice,
+  HeldReason,
+  HeldRecord,
   MissingEvent,
   ReviewedEvent,
   ListEventsParams,

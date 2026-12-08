@@ -44,6 +44,7 @@ const EXPECTED_KEYS = [
   "TOPIC_UNCHANGED",
   "TOPIC_ALREADY_RETIRED",
   "IMPORT_REVIEW_NOT_FOUND",
+  "IMPORT_CONFLICT_NOT_FOUND",
 ].sort()
 
 describe("errors namespace i18n key parity", () => {

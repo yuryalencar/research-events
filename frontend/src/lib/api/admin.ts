@@ -12,6 +12,9 @@ import type {
   ResetUserPasswordInput,
   ResetUserPasswordResult,
   Topic,
+  ConflictChoice,
+  HeldRecord,
+  ImportConflict,
   ImportReview,
   MissingEvent,
 } from "@/types/api"
@@ -122,6 +125,30 @@ async function approveImportMatch(id: number): Promise<void> {
   await apiPrivateRequest<null>(`/api/v1/admin/import-reviews/${id}/approve-match`, { method: "POST" })
 }
 
+// declineImportMatch says the pending imported Event is a different conference:
+// it is published and the review closes. Admin only.
+async function declineImportMatch(id: number): Promise<void> {
+  await apiPrivateRequest<null>(`/api/v1/admin/import-reviews/${id}/decline-match`, { method: "POST" })
+}
+
+// listHeldImportRecords fetches upstream rows held back, with the reason each was held. Admin only.
+async function listHeldImportRecords(): Promise<HeldRecord[]> {
+  return apiPrivateRequest<HeldRecord[]>("/api/v1/admin/import-reviews/held")
+}
+
+// listImportConflicts fetches fields changed upstream and by a human. Admin only.
+async function listImportConflicts(): Promise<ImportConflict[]> {
+  return apiPrivateRequest<ImportConflict[]>("/api/v1/admin/import-reviews/conflicts")
+}
+
+// resolveImportConflict settles a conflict by keeping the current value or taking the upstream one. Admin only.
+async function resolveImportConflict(id: number, choice: ConflictChoice): Promise<void> {
+  await apiPrivateRequest<null>(`/api/v1/admin/import-reviews/conflicts/${id}/resolve`, {
+    method: "POST",
+    body: JSON.stringify({ choice }),
+  })
+}
+
 // --- Export ---
 
 export {
@@ -138,4 +165,8 @@ export {
   listImportReviews,
   listMissingImportEvents,
   approveImportMatch,
+  declineImportMatch,
+  listHeldImportRecords,
+  listImportConflicts,
+  resolveImportConflict,
 }

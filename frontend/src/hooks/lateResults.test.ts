@@ -8,7 +8,7 @@ import { useEventSearch } from "./useEventSearch"
 import { useImportReviews } from "./useImportReviews"
 import { useReviewEvents } from "./useReviewEvents"
 import { useTopics } from "./useTopics"
-import { listAdminTopics, listAdminUsers, listImportReviews, listMissingImportEvents } from "@/lib/api/admin"
+import { listAdminTopics, listAdminUsers, listImportReviews, listMissingImportEvents, listImportConflicts, listHeldImportRecords } from "@/lib/api/admin"
 import { listEvents } from "@/lib/api/events"
 import { listTopics } from "@/lib/api/topics"
 
@@ -21,6 +21,8 @@ vi.mock("@/lib/api/admin", () => ({
   listAdminTopics: vi.fn(),
   listImportReviews: vi.fn(),
   listMissingImportEvents: vi.fn(),
+  listImportConflicts: vi.fn(),
+  listHeldImportRecords: vi.fn(),
   approveImportMatch: vi.fn(),
 }))
 vi.mock("@/lib/api/events", () => ({ listEvents: vi.fn() }))
@@ -103,6 +105,8 @@ describe("fetching hooks ignore answers that arrive after unmount", () => {
       arrange: (d) => {
         vi.mocked(listImportReviews).mockReturnValue(d.promise)
         vi.mocked(listMissingImportEvents).mockResolvedValue([])
+        vi.mocked(listImportConflicts).mockResolvedValue([])
+        vi.mocked(listHeldImportRecords).mockResolvedValue([])
         return () => renderHook(() => useImportReviews(vi.fn()))
       },
     },
@@ -154,6 +158,8 @@ describe("fetching hooks surface a failed load", () => {
   it("useImportReviews turns a non-ApiError failure into the unknown error", async () => {
     vi.mocked(listImportReviews).mockRejectedValue(new Error("boom"))
     vi.mocked(listMissingImportEvents).mockResolvedValue([])
+    vi.mocked(listImportConflicts).mockResolvedValue([])
+    vi.mocked(listHeldImportRecords).mockResolvedValue([])
     const { result } = renderHook(() => useImportReviews(vi.fn()))
     await settle()
     expect(result.current.error).toBe("errors.UNKNOWN")
