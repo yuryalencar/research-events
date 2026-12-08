@@ -80,12 +80,14 @@ func ApproveMatch(ctx context.Context, db *gorm.DB, reviewID, adminID uint) erro
 
 // OpenReview is an unresolved review with both Events identified, for an admin to read.
 type OpenReview struct {
-	ID        uint          `json:"id"`
-	Kind      ReviewKind    `json:"kind"`
-	Reason    string        `json:"reason"`
-	Event     ReviewedEvent `json:"event"`
-	Related   ReviewedEvent `json:"related_event"`
-	CreatedAt time.Time     `json:"created_at"`
+	ID              uint          `json:"id"`
+	Kind            ReviewKind    `json:"kind"`
+	Reason          string        `json:"reason"`
+	Event           ReviewedEvent `json:"event"`
+	Related         ReviewedEvent `json:"related_event"`
+	SourceKey       string        `json:"source_key"`        // which Source the pending Event came from
+	SourceRecordKey string        `json:"source_record_key"` // that Source's own key for the upstream row
+	CreatedAt       time.Time     `json:"created_at"`
 }
 
 // ReviewedEvent is the part of an Event an admin needs to compare two records.
@@ -114,13 +116,17 @@ func (s *ReviewStore) ListOpen(ctx context.Context) ([]OpenReview, error) {
 		EName, RName, EURL, RURL string
 		EYear, RYear             int
 		EStatus, RStatus         string
+		SourceKey, RecordKey     string
 	}
 	err := s.db.WithContext(ctx).Raw(`SELECT r.id, r.kind, r.reason, r.created_at,
 			e.id AS e_id, e.name AS e_name, e.year AS e_year, e.website_url AS e_url, e.status AS e_status,
-			o.id AS r_id, o.name AS r_name, o.year AS r_year, o.website_url AS r_url, o.status AS r_status
+			o.id AS r_id, o.name AS r_name, o.year AS r_year, o.website_url AS r_url, o.status AS r_status,
+			src.key AS source_key, COALESCE(rec.source_key, '') AS record_key
 		FROM import_reviews r
 		JOIN events e ON e.id = r.event_id
 		JOIN events o ON o.id = r.related_event_id
+		JOIN sources src ON src.id = r.source_id
+		LEFT JOIN import_records rec ON rec.event_id = r.event_id
 		WHERE r.resolved_at IS NULL ORDER BY r.id`).Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -128,6 +134,7 @@ func (s *ReviewStore) ListOpen(ctx context.Context) ([]OpenReview, error) {
 	out := make([]OpenReview, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, OpenReview{ID: r.ID, Kind: r.Kind, Reason: r.Reason, CreatedAt: r.CreatedAt,
+			SourceKey: r.SourceKey, SourceRecordKey: r.RecordKey,
 			Event:   ReviewedEvent{r.EID, r.EName, r.EYear, r.EURL, r.EStatus},
 			Related: ReviewedEvent{r.RID, r.RName, r.RYear, r.RURL, r.RStatus}})
 	}
