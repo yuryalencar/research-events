@@ -502,6 +502,12 @@
       "crashRetry": "Tentar novamente"
     },
     "importRuns": {
+      "reason_website": "URL do site inválida",
+      "reason_deadline": "nenhum prazo utilizável",
+      "reason_date": "data do evento inutilizável",
+      "reason_location": "local não pôde ser resolvido",
+      "reason_online_only": "evento somente online",
+      "reason_out_of_scope": "não é uma conferência (periódicos e workshops estão fora do escopo)",
       "outcome_created": "Criado",
       "outcome_unchanged": "Sem mudança",
       "outcome_updated": "Atualizado",

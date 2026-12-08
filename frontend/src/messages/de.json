@@ -502,6 +502,12 @@
       "crashRetry": "Erneut versuchen"
     },
     "importRuns": {
+      "reason_website": "ungültige Website-URL",
+      "reason_deadline": "keine verwendbare Frist",
+      "reason_date": "unbrauchbares Veranstaltungsdatum",
+      "reason_location": "Ort konnte nicht aufgelöst werden",
+      "reason_online_only": "reine Online-Veranstaltung",
+      "reason_out_of_scope": "keine Konferenz (Zeitschriften und Workshops sind nicht vorgesehen)",
       "outcome_created": "Erstellt",
       "outcome_unchanged": "Unverändert",
       "outcome_updated": "Aktualisiert",

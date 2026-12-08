@@ -420,6 +420,8 @@ interface ImportRunRecord {
   name: string
   outcome: string
   reason?: string
+  reason_codes?: string[] // stable categories behind reason (held records)
+  out_of_scope?: boolean // a journal or workshop, skipped
 }
 
 // The part of the stored report the screen shows; the full JSON has more.

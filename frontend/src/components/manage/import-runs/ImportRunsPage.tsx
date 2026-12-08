@@ -2,11 +2,11 @@
 
 import type { JSX } from "react"
 import Link from "next/link"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 
 import { Badge } from "@/components/ui/badge"
 import { useImportRuns } from "@/hooks/useImportRuns"
-import type { ImportRunDetail, ImportRunSummary } from "@/types/api"
+import type { ImportRunDetail, ImportRunRecord, ImportRunSummary } from "@/types/api"
 
 // --- Types & Props ---
 
@@ -87,6 +87,7 @@ function ImportRunsPage({ locale, onAuthError }: ImportRunsPageProps): JSX.Eleme
 
 function RunCard({ run, isOpen, isLoadingReport, report, onToggle }: RunCardProps): JSX.Element {
   const t = useTranslations("manage.importRuns")
+  const locale = useLocale()
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -95,7 +96,7 @@ function RunCard({ run, isOpen, isLoadingReport, report, onToggle }: RunCardProp
         </span>
         <Badge>{t(STATUS_KEYS[run.status])}</Badge>
         <span className="text-xs text-muted-foreground">
-          {t("modeLabel")}: {t(`mode_${run.mode}`)} · {t("startedLabel")}: {new Date(run.started_at).toLocaleString()}
+          {t("modeLabel")}: {t(`mode_${run.mode}`)} · {t("startedLabel")}: {new Date(run.started_at).toLocaleString(locale)}
         </span>
       </div>
       {run.commit && (
@@ -132,6 +133,19 @@ function RunCard({ run, isOpen, isLoadingReport, report, onToggle }: RunCardProp
 
 const OUTCOMES: ReadonlySet<string> = new Set(["created", "unchanged", "updated", "conflict", "duplicate_review", "held_for_review", "skipped", "failed"])
 
+const REASON_CODES: ReadonlySet<string> = new Set(["website", "deadline", "date", "location", "online_only"])
+
+// reasonText shows a record's reason in the admin's language when its stable reason
+// codes are known, and falls back to the backend's own text otherwise.
+function reasonText(record: ImportRunRecord, t: (key: string) => string): string {
+  if (record.out_of_scope) return t("reason_out_of_scope")
+  const codes = record.reason_codes ?? []
+  if (codes.length > 0 && codes.every((code) => REASON_CODES.has(code))) {
+    return codes.map((code) => t(`reason_${code}`)).join("; ")
+  }
+  return record.reason ?? ""
+}
+
 function ReportView({ report }: ReportViewProps): JSX.Element {
   const t = useTranslations("manage.importRuns")
   const data = report.report
@@ -150,7 +164,7 @@ function ReportView({ report }: ReportViewProps): JSX.Element {
         {(data.records ?? []).map((record, index) => (
           <li key={`${record.name}-${index}`}>
             <span className="font-medium text-foreground">{record.name}</span> · {OUTCOMES.has(record.outcome) ? t(`outcome_${record.outcome}`) : record.outcome}
-            {record.reason ? ` (${record.reason})` : ""}
+            {reasonText(record, t) ? ` (${reasonText(record, t)})` : ""}
           </li>
         ))}
       </ul>

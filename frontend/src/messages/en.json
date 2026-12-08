@@ -502,6 +502,12 @@
       "crashRetry": "Try again"
     },
     "importRuns": {
+      "reason_website": "invalid website URL",
+      "reason_deadline": "no usable deadline",
+      "reason_date": "unusable event date",
+      "reason_location": "location could not be resolved",
+      "reason_online_only": "online-only event",
+      "reason_out_of_scope": "not a conference (journals and workshops are out of scope)",
       "outcome_created": "Created",
       "outcome_unchanged": "Unchanged",
       "outcome_updated": "Updated",
