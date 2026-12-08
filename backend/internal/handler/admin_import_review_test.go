@@ -16,12 +16,17 @@ import (
 
 type fakeImportReviews struct {
 	open     []importer.OpenReview
+	missing  []importer.MissingEvent
 	err      error
 	approved [2]uint
 }
 
 func (f *fakeImportReviews) ListOpen(context.Context) ([]importer.OpenReview, error) {
 	return f.open, nil
+}
+
+func (f *fakeImportReviews) ListMissing(context.Context) ([]importer.MissingEvent, error) {
+	return f.missing, f.err
 }
 
 func (f *fakeImportReviews) ApproveMatch(_ context.Context, reviewID, adminID uint) error {
@@ -33,6 +38,7 @@ func doImportReview(f *fakeImportReviews, method, path string) *httptest.Respons
 	h := handler.NewAdminImportReviewHandler(f, testLogger)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/admin/import-reviews", h.List)
+	mux.HandleFunc("GET /api/v1/admin/import-reviews/missing", h.ListMissing)
 	mux.HandleFunc("POST /api/v1/admin/import-reviews/{id}/approve-match", h.ApproveMatch)
 	req := httptest.NewRequest(method, path, nil)
 	req = req.WithContext(middleware.WithAuthUser(req.Context(), middleware.AuthUser{ID: 7, Role: "admin", Name: "Admin"}))
@@ -74,4 +80,23 @@ func TestAdminImportReviewHandler_ApproveMatch(t *testing.T) {
 		rec := doImportReview(&fakeImportReviews{}, http.MethodPost, "/api/v1/admin/import-reviews/x/approve-match")
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
+}
+
+func TestAdminImportReviewHandler_ListMissing_ReturnsEventsMissingUpstream(t *testing.T) {
+	f := &fakeImportReviews{missing: []importer.MissingEvent{{
+		Event:  importer.ReviewedEvent{ID: 5, Name: "FSE", Year: 2026, WebsiteURL: "https://fse.example.org", Status: "approved"},
+		Source: "se-deadlines",
+	}}}
+
+	rec := doImportReview(f, http.MethodGet, "/api/v1/admin/import-reviews/missing")
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `{"code":"IMPORT_MISSING_LISTED","data":[{
+		"event":{"id":5,"name":"FSE","year":2026,"website_url":"https://fse.example.org","status":"approved"},
+		"source":"se-deadlines","missing_since":"0001-01-01T00:00:00Z"}]}`, rec.Body.String())
+}
+
+func TestAdminImportReviewHandler_ListMissing_500WhenTheStoreFails(t *testing.T) {
+	rec := doImportReview(&fakeImportReviews{err: assert.AnError}, http.MethodGet, "/api/v1/admin/import-reviews/missing")
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }

@@ -2222,3 +2222,35 @@ func TestRun_Apply_AMalformedRowStopsMissingDetectionBecauseItsKeyIsUnknown(t *t
 	assert.NotEmpty(t, report.MissingCheckSkipped, "the report says the check did not run")
 	assert.Equal(t, "active", provenanceState(t, tx, "FSE"))
 }
+
+func TestReviewStore_ListMissing_ListsFlaggedEventsForAdminsAndNothingElse(t *testing.T) {
+	// Acceptance (parent spec): a missing Event is "flagged for admin review", so an admin can list it.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, cleanConference+secondConference)
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	store := importer.NewReviewStore(tx)
+	before, err := store.ListMissing(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, before, "nothing is missing while both rows are upstream")
+	rewriteUpstream(t, repo, cleanConference)
+	_, err = runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+
+	missing, err := store.ListMissing(context.Background())
+
+	require.NoError(t, err)
+	require.Len(t, missing, 1)
+	assert.Equal(t, "FSE", missing[0].Event.Name)
+	assert.Equal(t, loadEvents(t, tx, "FSE")[0].ID, missing[0].Event.ID)
+	assert.Equal(t, "https://conf.researchr.org/home/fse-2026", missing[0].Event.WebsiteURL)
+	assert.Equal(t, "se-deadlines", missing[0].Source)
+	assert.False(t, missing[0].MissingSince.IsZero())
+
+	rewriteUpstream(t, repo, cleanConference+secondConference)
+	_, err = runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	after, err := store.ListMissing(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, after, "a record that is back upstream leaves the list")
+}

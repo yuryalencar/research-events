@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl"
 
 import { Badge } from "@/components/ui/badge"
 import { useImportReviews } from "@/hooks/useImportReviews"
-import type { ImportReview, ReviewedEvent } from "@/types/api"
+import type { ImportReview, MissingEvent, ReviewedEvent } from "@/types/api"
 
 // --- Types & Props ---
 
@@ -21,6 +21,11 @@ interface ReviewCardProps {
   isApproving: boolean
   locale: string
   onAskApprove: (review: ImportReview) => void
+}
+
+interface MissingCardProps {
+  item: MissingEvent
+  locale: string
 }
 
 interface EventSideProps {
@@ -44,7 +49,7 @@ interface ApproveConfirmProps {
 function ImportReviewPage({ locale, onAuthError }: ImportReviewPageProps): JSX.Element {
   const t = useTranslations("manage.importReviews")
   const tRoot = useTranslations()
-  const { reviews, phase, approvingId, error, approveMatch, clearError } = useImportReviews(onAuthError)
+  const { reviews, missing, phase, approvingId, error, approveMatch, clearError } = useImportReviews(onAuthError)
   const [confirming, setConfirming] = useState<ImportReview | null>(null)
 
   async function handleConfirm(): Promise<void> {
@@ -70,7 +75,7 @@ function ImportReviewPage({ locale, onAuthError }: ImportReviewPageProps): JSX.E
 
       {phase === "loading" && <p className="text-sm text-muted-foreground">{t("loading")}</p>}
       {phase === "error" && <p className="text-sm text-red-500">{t("errorLoad")}</p>}
-      {phase === "ready" && reviews.length === 0 && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
+      {phase === "ready" && reviews.length === 0 && missing.length === 0 && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
 
       {phase === "ready" && reviews.length > 0 && (
         <ul className="flex flex-col gap-4">
@@ -87,6 +92,20 @@ function ImportReviewPage({ locale, onAuthError }: ImportReviewPageProps): JSX.E
             />
           ))}
         </ul>
+      )}
+
+      {phase === "ready" && missing.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="missing-upstream-title">
+          <h2 id="missing-upstream-title" className="text-base font-semibold text-foreground">
+            {t("missingTitle")}
+          </h2>
+          <p className="text-xs text-muted-foreground">{t("missingHint")}</p>
+          <ul className="flex flex-col gap-3">
+            {missing.map((item) => (
+              <MissingCard key={item.event.id} item={item} locale={locale} />
+            ))}
+          </ul>
+        </section>
       )}
 
       {confirming && (
@@ -138,6 +157,29 @@ function ReviewCard({ review, isApproving, locale, onAskApprove }: ReviewCardPro
             {isApproving ? t("approving") : t("approveButton")}
           </button>
         )}
+      </div>
+    </li>
+  )
+}
+
+function MissingCard({ item, locale }: MissingCardProps): JSX.Element {
+  const t = useTranslations("manage.importReviews")
+  return (
+    <li className="flex flex-col gap-3 rounded-xl border border-border p-4" data-testid={`import-missing-${item.event.id}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant="outline">{t("missingTitle")}</Badge>
+        <p className="text-xs text-muted-foreground">
+          {t("sourceLabel")}: {item.source} · {t("missingSince")}: {new Date(item.missing_since).toLocaleDateString(locale)}
+        </p>
+      </div>
+      <EventSide label={t("existingLabel")} event={item.event} />
+      <div className="flex justify-end">
+        <Link
+          href={`/${locale}/events/${item.event.id}`}
+          className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
+        >
+          {t("viewEvent")}
+        </Link>
       </div>
     </li>
   )

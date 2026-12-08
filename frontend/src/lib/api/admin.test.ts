@@ -13,6 +13,7 @@ import {
   renameTopic,
   retireTopic,
   listImportReviews,
+  listMissingImportEvents,
   approveImportMatch,
 } from "./admin"
 import type {
@@ -208,6 +209,17 @@ describe("listImportReviews", () => {
     const data = await listImportReviews()
 
     expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/import-reviews")
+    expect(data).toEqual([])
+  })
+})
+
+describe("listMissingImportEvents", () => {
+  it("gets /api/v1/admin/import-reviews/missing via apiPrivateRequest", async () => {
+    vi.mocked(apiPrivateRequest).mockResolvedValue([])
+
+    const data = await listMissingImportEvents()
+
+    expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/import-reviews/missing")
     expect(data).toEqual([])
   })
 })

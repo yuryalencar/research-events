@@ -520,6 +520,12 @@
       "confirmBody": "„{pending}“ ist dieselbe Konferenz wie „{existing}“. Die ausstehende Kopie wird abgelehnt und das bestehende Event übernimmt beim nächsten Import die neue Website.",
       "confirmButton": "Zuordnung bestätigen",
       "cancelButton": "Abbrechen",
+      "missingTitle": "In der Quelle fehlend",
+      "missingHint": "Diese importierten Veranstaltungen sind nicht mehr in ihrer Quelle. Sie bleiben auf der Karte sichtbar, nichts wurde gelöscht. Prüfe die offizielle Website und lehne sie ab oder bearbeite sie, falls die Konferenz abgesagt wurde.",
+      "missingSince": "Fehlt seit",
+      "sourceLabel": "Quelle",
+      "viewEvent": "Veranstaltung öffnen",
+      "missingNone": "Keine importierte Veranstaltung fehlt in der Quelle.",
       "crashMessage": "Beim Laden der Importprüfungen ist etwas schiefgelaufen.",
       "crashRetry": "Erneut versuchen"
     }

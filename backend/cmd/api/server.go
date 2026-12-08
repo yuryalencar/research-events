@@ -190,6 +190,7 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 		return authMiddleware.RequireAuth(middleware.RequireRole("admin", "moderator")(h))
 	}
 	mux.Handle("GET /api/v1/admin/import-reviews", adminOrModerator(adminImportReviewHandler.List))
+	mux.Handle("GET /api/v1/admin/import-reviews/missing", adminOrModerator(adminImportReviewHandler.ListMissing))
 	mux.Handle("POST /api/v1/admin/import-reviews/{id}/approve-match", adminOrModerator(adminImportReviewHandler.ApproveMatch))
 
 	// Admin/moderator endpoint — RequireAuth then RequireRole("admin", "moderator").

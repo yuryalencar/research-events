@@ -134,6 +134,48 @@ func (s *ReviewStore) ListOpen(ctx context.Context) ([]OpenReview, error) {
 	return out, nil
 }
 
+// MissingEvent is an imported Event whose upstream row has disappeared: it stays
+// visible and waits for an admin to look at it (ticket #15).
+type MissingEvent struct {
+	Event        ReviewedEvent `json:"event"`
+	Source       string        `json:"source"`
+	MissingSince time.Time     `json:"missing_since"`
+}
+
+// ListMissing returns the Events flagged missing upstream, longest-missing first.
+// Rejected or removed Events are left out: an admin already decided about them.
+// import_records.updated_at is when the flag was set: a missing row is never seen
+// again, so nothing else touches it until it reappears.
+func (s *ReviewStore) ListMissing(ctx context.Context) ([]MissingEvent, error) {
+	var rows []struct {
+		EID          uint
+		Name         string
+		Year         int
+		URL          string
+		Status       string
+		Source       string
+		MissingSince time.Time
+	}
+	err := s.db.WithContext(ctx).Raw(`SELECT e.id AS e_id, e.name, e.year, e.website_url AS url, e.status,
+			src.name AS source, ir.updated_at AS missing_since
+		FROM import_records ir
+		JOIN events e ON e.id = ir.event_id AND e.deleted_at IS NULL AND e.status <> ?
+		JOIN sources src ON src.id = ir.source_id
+		WHERE ir.state = ? ORDER BY ir.updated_at, ir.id`, model.EventStatusRejected, stateMissing).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MissingEvent, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, MissingEvent{
+			Event:        ReviewedEvent{ID: r.EID, Name: r.Name, Year: r.Year, WebsiteURL: r.URL, Status: r.Status},
+			Source:       r.Source,
+			MissingSince: r.MissingSince,
+		})
+	}
+	return out, nil
+}
+
 // ApproveMatch is the method form of the package function, for injection.
 func (s *ReviewStore) ApproveMatch(ctx context.Context, reviewID, adminID uint) error {
 	return ApproveMatch(ctx, s.db, reviewID, adminID)

@@ -520,6 +520,12 @@
       "confirmBody": "\"{pending}\" is the same conference as \"{existing}\". The pending copy will be rejected and the existing event will take the new website on the next import.",
       "confirmButton": "Approve match",
       "cancelButton": "Cancel",
+      "missingTitle": "Missing upstream",
+      "missingHint": "These imported events are no longer in their source. They stay visible on the map and nothing was deleted. Check the official website and reject or edit them if the conference was cancelled.",
+      "missingSince": "Missing since",
+      "sourceLabel": "Source",
+      "viewEvent": "Open event",
+      "missingNone": "No imported event is missing upstream.",
       "crashMessage": "Something went wrong loading import reviews.",
       "crashRetry": "Try again"
     }

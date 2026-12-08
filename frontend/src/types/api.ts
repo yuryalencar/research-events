@@ -75,6 +75,14 @@ interface ImportReview {
   created_at: string
 }
 
+// MissingEvent is an imported Event whose upstream row disappeared (ticket #15).
+// It stays visible on the map; an admin decides what to do with it.
+interface MissingEvent {
+  event: ReviewedEvent
+  source: string // name of the Source it was imported from
+  missing_since: string
+}
+
 // --- Events: GET /api/v1/events ---
 
 interface ListEventsParams {
@@ -352,6 +360,7 @@ export type {
   Topic,
   ImportReview,
   ImportReviewKind,
+  MissingEvent,
   ReviewedEvent,
   ListEventsParams,
   EventListItem,

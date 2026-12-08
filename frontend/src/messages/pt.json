@@ -520,6 +520,12 @@
       "confirmBody": "\"{pending}\" é a mesma conferência que \"{existing}\". A cópia pendente será rejeitada e o evento existente receberá o novo site na próxima importação.",
       "confirmButton": "Aprovar correspondência",
       "cancelButton": "Cancelar",
+      "missingTitle": "Ausentes na origem",
+      "missingHint": "Estes eventos importados não estão mais na fonte. Continuam visíveis no mapa e nada foi apagado. Confira o site oficial e rejeite ou edite se a conferência foi cancelada.",
+      "missingSince": "Ausente desde",
+      "sourceLabel": "Fonte",
+      "viewEvent": "Abrir evento",
+      "missingNone": "Nenhum evento importado está ausente na origem.",
       "crashMessage": "Algo deu errado ao carregar as revisões de importação.",
       "crashRetry": "Tentar novamente"
     }

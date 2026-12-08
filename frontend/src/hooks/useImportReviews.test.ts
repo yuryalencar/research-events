@@ -2,12 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { renderHook, waitFor, act } from "@testing-library/react"
 
 import { useImportReviews } from "./useImportReviews"
-import { listImportReviews, approveImportMatch } from "@/lib/api/admin"
+import { listImportReviews, listMissingImportEvents, approveImportMatch } from "@/lib/api/admin"
 import { ApiError } from "@/lib/api/client"
-import type { ImportReview } from "@/types/api"
+import type { ImportReview, MissingEvent } from "@/types/api"
 
 vi.mock("@/lib/api/admin", () => ({
   listImportReviews: vi.fn(),
+  listMissingImportEvents: vi.fn(),
   approveImportMatch: vi.fn(),
 }))
 
@@ -22,10 +23,19 @@ function review(id: number, kind: ImportReview["kind"]): ImportReview {
   }
 }
 
+function missingEvent(id: number): MissingEvent {
+  return {
+    event: { id, name: "FSE", year: 2026, website_url: "https://fse.example.org", status: "approved" },
+    source: "se-deadlines",
+    missing_since: "2026-12-08T00:00:00Z",
+  }
+}
+
 const noop = () => {}
 
 async function loaded(onAuthError = noop) {
   vi.mocked(listImportReviews).mockResolvedValue([review(1, "url_change"), review(2, "duplicate")])
+  vi.mocked(listMissingImportEvents).mockResolvedValue([missingEvent(7)])
   const hook = renderHook(() => useImportReviews(onAuthError))
   await waitFor(() => expect(hook.result.current.phase).toBe("ready"))
   return hook
@@ -40,7 +50,20 @@ describe("useImportReviews", () => {
       expect(result.current.reviews.map((r) => r.id)).toEqual([1, 2])
     })
 
+    it("also exposes the Events missing upstream", async () => {
+      const { result } = await loaded()
+      expect(result.current.missing.map((m) => m.event.id)).toEqual([7])
+    })
+
+    it("moves to the error phase when the missing list cannot be loaded", async () => {
+      vi.mocked(listImportReviews).mockResolvedValue([])
+      vi.mocked(listMissingImportEvents).mockRejectedValue(new ApiError("INTERNAL_ERROR", 500, "boom"))
+      const { result } = renderHook(() => useImportReviews(noop))
+      await waitFor(() => expect(result.current.phase).toBe("error"))
+    })
+
     it("moves to the error phase when the list cannot be loaded", async () => {
+      vi.mocked(listMissingImportEvents).mockResolvedValue([])
       vi.mocked(listImportReviews).mockRejectedValue(new ApiError("INTERNAL_ERROR", 500, "boom"))
       const { result } = renderHook(() => useImportReviews(noop))
       await waitFor(() => expect(result.current.phase).toBe("error"))
@@ -48,6 +71,7 @@ describe("useImportReviews", () => {
 
     it("calls onAuthError when the session is dead", async () => {
       const onAuthError = vi.fn()
+      vi.mocked(listMissingImportEvents).mockResolvedValue([])
       vi.mocked(listImportReviews).mockRejectedValue(new ApiError("TOKEN_EXPIRED", 401, "expired"))
       renderHook(() => useImportReviews(onAuthError))
       await waitFor(() => expect(onAuthError).toHaveBeenCalledTimes(1))

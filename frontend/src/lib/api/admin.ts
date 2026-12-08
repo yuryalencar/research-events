@@ -13,6 +13,7 @@ import type {
   ResetUserPasswordResult,
   Topic,
   ImportReview,
+  MissingEvent,
 } from "@/types/api"
 
 // --- Public API ---
@@ -109,6 +110,12 @@ async function listImportReviews(): Promise<ImportReview[]> {
   return apiPrivateRequest<ImportReview[]>("/api/v1/admin/import-reviews")
 }
 
+// listMissingImportEvents fetches imported Events whose upstream row disappeared.
+// They stay visible; this is the admin's list to look at them. Admin/moderator only.
+async function listMissingImportEvents(): Promise<MissingEvent[]> {
+  return apiPrivateRequest<MissingEvent[]>("/api/v1/admin/import-reviews/missing")
+}
+
 // approveImportMatch confirms that a pending imported Event is an existing Event
 // under a new upstream URL (url_change reviews only). Admin/moderator only.
 async function approveImportMatch(id: number): Promise<void> {
@@ -129,5 +136,6 @@ export {
   renameTopic,
   retireTopic,
   listImportReviews,
+  listMissingImportEvents,
   approveImportMatch,
 }

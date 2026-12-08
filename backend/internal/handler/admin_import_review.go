@@ -16,6 +16,7 @@ import (
 // here, in the consumer package, so tests can swap in a fake.
 type ImportReviewService interface {
 	ListOpen(ctx context.Context) ([]importer.OpenReview, error)
+	ListMissing(ctx context.Context) ([]importer.MissingEvent, error)
 	ApproveMatch(ctx context.Context, reviewID, adminID uint) error
 }
 
@@ -44,6 +45,18 @@ func (h *AdminImportReviewHandler) List(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeSuccess(w, http.StatusOK, "IMPORT_REVIEWS_LISTED", reviews)
+}
+
+// ListMissing handles GET /api/v1/admin/import-reviews/missing: imported Events whose
+// upstream row disappeared. They stay visible; this is the admin's flag to look at them.
+func (h *AdminImportReviewHandler) ListMissing(w http.ResponseWriter, r *http.Request) {
+	missing, err := h.reviews.ListMissing(r.Context())
+	if err != nil {
+		h.logger.Error("list missing imported events", "error", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not list events missing upstream")
+		return
+	}
+	writeSuccess(w, http.StatusOK, "IMPORT_MISSING_LISTED", missing)
 }
 
 // ApproveMatch handles POST /api/v1/admin/import-reviews/{id}/approve-match:

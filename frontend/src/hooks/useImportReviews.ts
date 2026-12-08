@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 
-import { listImportReviews, approveImportMatch } from "@/lib/api/admin"
+import { listImportReviews, listMissingImportEvents, approveImportMatch } from "@/lib/api/admin"
 import { ApiError } from "@/lib/api/client"
 import { errorMessageKey } from "@/lib/api/errors"
 import { isAuthErrorCode } from "@/lib/api/authCodes"
-import type { ImportReview } from "@/types/api"
+import type { ImportReview, MissingEvent } from "@/types/api"
 
 // --- Types ---
 
@@ -12,6 +12,7 @@ type ImportReviewsPhase = "loading" | "ready" | "error"
 
 interface UseImportReviewsReturn {
   reviews: ImportReview[]
+  missing: MissingEvent[] // imported Events whose upstream row disappeared (#15)
   phase: ImportReviewsPhase
   approvingId: number | null // the review whose approval is in flight
   error: string | null // an `errors.*` i18n key, never raw backend text
@@ -21,13 +22,14 @@ interface UseImportReviewsReturn {
 
 // --- Hook ---
 
-// useImportReviews loads the open import reviews and lets an admin approve a
+// useImportReviews loads the open import reviews, the Events missing upstream and lets an admin approve a
 // URL-change match. A successful approval removes the review from the local list
 // (the backend resolves it), so no refetch is needed. Duplicate reviews have no
 // action here: they close when an admin approves or rejects the pending Event.
 function useImportReviews(onAuthError: () => void): UseImportReviewsReturn {
   // 1. State
   const [reviews, setReviews] = useState<ImportReview[]>([])
+  const [missing, setMissing] = useState<MissingEvent[]>([])
   const [phase, setPhase] = useState<ImportReviewsPhase>("loading")
   const [approvingId, setApprovingId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -47,10 +49,12 @@ function useImportReviews(onAuthError: () => void): UseImportReviewsReturn {
   // 2. Initial load
   useEffect(() => {
     let isMounted = true
-    listImportReviews()
-      .then((result) => {
+    // Both lists load together: the page shows them as two sections of one screen.
+    Promise.all([listImportReviews(), listMissingImportEvents()])
+      .then(([reviewList, missingList]) => {
         if (!isMounted) return
-        setReviews(result)
+        setReviews(reviewList)
+        setMissing(missingList)
         setPhase("ready")
       })
       .catch((err: unknown) => {
@@ -84,7 +88,7 @@ function useImportReviews(onAuthError: () => void): UseImportReviewsReturn {
   const clearError = useCallback(() => setError(null), [])
 
   // 4. Return
-  return { reviews, phase, approvingId, error, approveMatch, clearError }
+  return { reviews, missing, phase, approvingId, error, approveMatch, clearError }
 }
 
 // --- Export ---
