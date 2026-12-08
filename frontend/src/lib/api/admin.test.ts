@@ -233,3 +233,16 @@ describe("approveImportMatch", () => {
     expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/admin/import-reviews/5/approve-match", { method: "POST" })
   })
 })
+
+describe("listAdminUsers query string", () => {
+  it("includes every filter that is set, and none that is not", async () => {
+    vi.mocked(apiPrivateRequestWithMeta).mockResolvedValue({ data: [], meta: {} as never })
+
+    await listAdminUsers({ roles: ["admin", "moderator"], locked: true, include_deleted: true, page: 2, page_size: 20, pagination: "on", search: "ada" })
+    await listAdminUsers()
+
+    const urls = vi.mocked(apiPrivateRequestWithMeta).mock.calls.slice(-2).map((c) => c[0])
+    expect(urls[0]).toBe("/api/v1/admin/users?roles=admin%2Cmoderator&search=ada&locked=true&include_deleted=true&page=2&page_size=20&pagination=on")
+    expect(urls[1]).toBe("/api/v1/admin/users")
+  })
+})
