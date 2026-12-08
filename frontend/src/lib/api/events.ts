@@ -16,7 +16,7 @@ import type {
 // --- Public API ---
 
 // listEvents fetches events for the globe/list views, filterable by year,
-// domain, country, status, tier, first_deadline_month, bbox, and pagination.
+// topic, country, status, tier, first_deadline_month, bbox, and pagination.
 // Public request — returns both the page of events and pagination meta.
 async function listEvents(params: ListEventsParams): Promise<{ data: EventListItem[]; meta: ApiMeta }> {
   const query = buildQueryString(params)

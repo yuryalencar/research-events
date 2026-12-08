@@ -5,8 +5,10 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/yuryalencar/research-events/internal/model"
 )
@@ -21,7 +23,7 @@ type EventRepository interface {
 	// event's slug is free for reuse (see events-submit.yaml).
 	FindActiveBySlug(ctx context.Context, slug string) (model.Event, error)
 
-	// Submit persists a new Event (with its Deadlines) and writes the audit
+	// Submit persists a new Event (with its Deadlines and Topics) and writes the audit
 	// trail for the submission, all within a single transaction.
 	//
 	// submitter is looked up by email: if a User with that email already exists
@@ -90,7 +92,7 @@ type EventRepository interface {
 type ListEventsFilter struct {
 	Year    *int // nil = no year constraint; non-nil = events.year >= *Year
 	Status  model.EventStatus
-	Domain  *string
+	Topic   *string // Topic slug; any-of match across the event's Topics
 	Country *string
 	Tier    *string
 	BBox    *BBoxFilter
@@ -144,6 +146,12 @@ func (r *eventRepository) Submit(ctx context.Context, event model.Event, deadlin
 			return err
 		}
 
+		topics, err := resolveTopics(tx, event.Topics, nil)
+		if err != nil {
+			return err
+		}
+		event.Topics = topics
+
 		event.CreatedByID = user.ID
 		event.LastUpdatedByID = user.ID
 		for i := range deadlines {
@@ -153,7 +161,9 @@ func (r *eventRepository) Submit(ctx context.Context, event model.Event, deadlin
 
 		// Creating event with Deadlines set inserts both in this transaction —
 		// GORM populates event.ID and each deadline's EventID/ID automatically.
-		if err := tx.Create(&event).Error; err != nil {
+		// Omit("Topics.*") links the existing Topic rows through event_topics
+		// without trying to re-insert the topics themselves.
+		if err := tx.Omit("Topics.*").Create(&event).Error; err != nil {
 			return err
 		}
 
@@ -204,8 +214,14 @@ func applyListEventsFilters(db *gorm.DB, filter ListEventsFilter) *gorm.DB {
 	if filter.Year != nil {
 		db = db.Where("year >= ?", *filter.Year)
 	}
-	if filter.Domain != nil {
-		db = db.Where("domain = ?", *filter.Domain)
+	if filter.Topic != nil {
+		// EXISTS (not a JOIN): an Event with several Topics must be counted and
+		// returned once, and a JOIN would multiply its rows and break pagination.
+		db = db.Where(`EXISTS (
+			SELECT 1 FROM event_topics et
+			JOIN topics t ON t.id = et.topic_id
+			WHERE et.event_id = events.id AND t.slug = ?
+		)`, *filter.Topic)
 	}
 	if filter.Country != nil {
 		db = db.Where("LOWER(country) = LOWER(?)", *filter.Country)
@@ -264,7 +280,48 @@ func preloadEventAssociations(db *gorm.DB) *gorm.DB {
 	return db.
 		Preload("CreatedBy").
 		Preload("LastUpdatedBy").
+		Preload("Topics").
+		Preload("Source").
 		Preload("Deadlines", "is_active = ? OR superseded_by_id IS NOT NULL", true)
+}
+
+// resolveTopics replaces slug-only Topic stubs with the stored Topic rows, inside
+// tx so the lookup and the write that follows see the same data. It returns
+// ErrUnknownTopic (wrapping the offending slug) if any slug has no row.
+//
+// A retired Topic is rejected with ErrRetiredTopic unless its slug is in
+// keepRetired — the Topics the Event already carries (nil for a new Event).
+func resolveTopics(tx *gorm.DB, stubs []model.Topic, keepRetired map[string]bool) ([]model.Topic, error) {
+	slugs := make([]string, 0, len(stubs))
+	for _, stub := range stubs {
+		slugs = append(slugs, stub.Slug)
+	}
+
+	var found []model.Topic
+	// FOR SHARE: a concurrent Retire takes FOR UPDATE on the same rows, so it waits
+	// for this transaction to commit (or this one waits for it). Without the lock
+	// a Topic retired mid-submit could still slip onto a new Event.
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("slug IN ?", slugs).Find(&found).Error; err != nil {
+		return nil, err
+	}
+
+	bySlug := make(map[string]model.Topic, len(found))
+	for _, topic := range found {
+		bySlug[topic.Slug] = topic
+	}
+
+	resolved := make([]model.Topic, 0, len(stubs))
+	for _, stub := range stubs {
+		topic, ok := bySlug[stub.Slug]
+		if !ok {
+			return nil, fmt.Errorf("%w: %q", ErrUnknownTopic, stub.Slug)
+		}
+		if topic.RetiredAt != nil && !keepRetired[topic.Slug] {
+			return nil, fmt.Errorf("%w: %q", ErrRetiredTopic, stub.Slug)
+		}
+		resolved = append(resolved, topic)
+	}
+	return resolved, nil
 }
 
 // findOrCreateSubmitter looks up a User by email within tx. If found, its name is

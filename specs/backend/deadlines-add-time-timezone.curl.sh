@@ -18,7 +18,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://models2026.example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"},
     "deadlines": [
       {"type": "paper", "description": "Research track full paper", "date": "2026-08-22", "time": "23:59", "timezone": "AoE"}

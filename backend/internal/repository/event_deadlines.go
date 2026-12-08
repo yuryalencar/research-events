@@ -14,7 +14,9 @@ import (
 
 func (r *eventRepository) FindByID(ctx context.Context, id uint) (model.Event, error) {
 	var event model.Event
-	err := r.db.WithContext(ctx).First(&event, id).Error
+	// Topics are preloaded because the admin review flow validates and diffs the
+	// Event's current Topic set (service.ValidateEditedEvent / BuildReviewAuditLog).
+	err := r.db.WithContext(ctx).Preload("Topics").First(&event, id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return model.Event{}, ErrNotFound
 	}

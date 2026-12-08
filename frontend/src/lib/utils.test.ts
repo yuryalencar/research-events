@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 
-import { checkPasswordComplexity } from "./utils"
+import { cn, checkPasswordComplexity } from "./utils"
 
 describe("checkPasswordComplexity", () => {
   it("returns all true for a fully valid password", () => {
@@ -53,5 +53,11 @@ describe("checkPasswordComplexity", () => {
       hasLowercase: false,
       hasSpecial: false,
     })
+  })
+})
+
+describe("cn", () => {
+  it("joins class names and lets the last conflicting Tailwind utility win", () => {
+    expect(cn("p-2", false && "hidden", "p-4", "text-sm")).toBe("p-4 text-sm")
   })
 })

@@ -21,7 +21,7 @@ interface UseEventsReturn {
 function toListEventsParams(filters: EventFilters): ListEventsParams {
   const params: ListEventsParams = { pagination: "off" }
   if (filters.year !== undefined) params.year = filters.year
-  if (filters.domain !== undefined) params.domain = filters.domain
+  if (filters.topic !== undefined) params.topic = filters.topic
   if (filters.tier !== undefined) params.tier = filters.tier as EventTier
   if (filters.country !== undefined) params.country = filters.country
   if (filters.firstDeadlineMonth !== undefined) params.first_deadline_month = filters.firstDeadlineMonth
@@ -44,17 +44,27 @@ function useEvents(filters: EventFilters): UseEventsReturn {
   // array, so state updates don't trigger spurious re-fetches.
   const t = useTranslations()
   const tRef = useRef(t)
-  tRef.current = t
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
 
   // 3. Destructure to primitives so the dep array uses stable scalar values
   // instead of the filter object reference (which changes on every render).
-  const { year, domain, tier, country, firstDeadlineMonth } = filters
+  const { year, topic, tier, country, firstDeadlineMonth } = filters
+
+  // Flag loading during render the moment a filter changes, so the effect below
+  // only talks to the network and never sets state synchronously.
+  const filterKey = [year, topic, tier, country, firstDeadlineMonth].join("|")
+  const [seenFilterKey, setSeenFilterKey] = useState(filterKey)
+  if (seenFilterKey !== filterKey) {
+    setSeenFilterKey(filterKey)
+    setIsLoading(true)
+  }
 
   useEffect(() => {
     let isMounted = true
-    setIsLoading(true)
 
-    listEvents(toListEventsParams({ year, domain, tier, country, firstDeadlineMonth }))
+    listEvents(toListEventsParams({ year, topic, tier, country, firstDeadlineMonth }))
       .then((result) => {
         if (isMounted) setEvents(result.data)
       })
@@ -68,7 +78,7 @@ function useEvents(filters: EventFilters): UseEventsReturn {
     return () => {
       isMounted = false
     }
-  }, [year, domain, tier, country, firstDeadlineMonth])
+  }, [year, topic, tier, country, firstDeadlineMonth])
 
   // 4. Return
   return { events, isLoading }

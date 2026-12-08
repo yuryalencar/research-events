@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react"
 
 import { reviewEvent } from "@/lib/api/admin"
+import { MAX_TOPICS, MAX_FULL_NAME_LENGTH, MAX_SUMMARY_LENGTH, MAX_NOTE_LENGTH } from "@/lib/constants"
 import type {
   EventListItem,
   EventStatus,
@@ -15,12 +16,15 @@ type ReviewStep = 1 | 2 | 3
 
 interface ReviewFormData {
   name: string
+  fullName: string // optional; "" clears it
+  summary: string // optional; "" clears it
+  note: string // optional; "" clears it
   country: string
   city: string
   startDate: string
   endDate: string
   websiteUrl: string
-  domain: string
+  topics: string[] // Topic slugs, 1 to MAX_TOPICS
   tier: EventTier | ""
   latitude: number
   longitude: number
@@ -48,7 +52,7 @@ interface UseReviewWizardReturn {
   bannerError: string | null
   successState: ReviewSuccessState | null
   goToStep: (s: ReviewStep) => void
-  updateField: (field: keyof ReviewFormData, value: string | number) => void
+  updateField: (field: keyof ReviewFormData, value: string | number | string[]) => void
   validateStep1: () => boolean
   approve: (note: string) => Promise<void>
   reject: (reason: string) => Promise<void>
@@ -56,6 +60,16 @@ interface UseReviewWizardReturn {
 }
 
 // --- Pure helpers ---
+
+// FP: pure function
+// sameSlugSet reports whether two slug lists hold the same slugs regardless of
+// order. Pure: it sorts copies, never the callers' arrays.
+function sameSlugSet(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  const sortedA = [...a].sort()
+  const sortedB = [...b].sort()
+  return sortedA.every((slug, index) => slug === sortedB[index])
+}
 
 // FP: pure function
 // buildEventPatch computes only the fields that differ between the original event
@@ -69,6 +83,10 @@ function buildEventPatch(
   const patch: ReviewEventEditInput = {}
 
   if (formData.name !== original.name) patch.name = formData.name
+  // Unlike tier, "" is a real value here: it clears the field, so it is sent.
+  if (formData.fullName !== original.full_name) patch.full_name = formData.fullName
+  if (formData.summary !== original.summary) patch.summary = formData.summary
+  if (formData.note !== original.note) patch.note = formData.note
   if (formData.country !== original.country) patch.country = formData.country
   if (formData.city !== original.city) patch.city = formData.city
   if (formData.latitude !== original.latitude) patch.latitude = formData.latitude
@@ -76,7 +94,11 @@ function buildEventPatch(
   if (formData.startDate !== original.start_date) patch.start_date = formData.startDate
   if (formData.endDate !== original.end_date) patch.end_date = formData.endDate
   if (formData.websiteUrl !== original.website_url) patch.website_url = formData.websiteUrl
-  if (formData.domain !== original.domain) patch.domain = formData.domain
+  // Topics are a SET: choosing the same Topics in another order is not a change.
+  // When they do differ, the whole new set is sent — the API replaces, not merges.
+  if (!sameSlugSet(formData.topics, original.topics.map((topic) => topic.slug))) {
+    patch.topics = formData.topics
+  }
 
   // tier "" means "unset / no selection" — omit from patch rather than clearing it
   if (formData.tier !== "") {
@@ -93,11 +115,15 @@ function buildEventPatch(
 function validateFields(formData: ReviewFormData): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!formData.name.trim()) errors.name = "required"
+  if ([...formData.fullName].length > MAX_FULL_NAME_LENGTH) errors.fullName = `Must be at most ${MAX_FULL_NAME_LENGTH} characters`
+  if ([...formData.summary].length > MAX_SUMMARY_LENGTH) errors.summary = `Must be at most ${MAX_SUMMARY_LENGTH} characters`
+  if ([...formData.note].length > MAX_NOTE_LENGTH) errors.note = `Must be at most ${MAX_NOTE_LENGTH} characters`
   if (!formData.country.trim()) errors.country = "required"
   if (!formData.city.trim()) errors.city = "required"
   if (!formData.startDate.trim()) errors.startDate = "required"
   if (!formData.endDate.trim()) errors.endDate = "required"
   if (!formData.websiteUrl.trim()) errors.websiteUrl = "required"
+  if (formData.topics.length < 1 || formData.topics.length > MAX_TOPICS) errors.topics = "required"
   return errors
 }
 
@@ -107,12 +133,15 @@ function validateFields(formData: ReviewFormData): Record<string, string> {
 function initFormData(event: EventListItem): ReviewFormData {
   return {
     name: event.name,
+    fullName: event.full_name,
+    summary: event.summary,
+    note: event.note,
     country: event.country,
     city: event.city,
     startDate: event.start_date,
     endDate: event.end_date,
     websiteUrl: event.website_url,
-    domain: event.domain,
+    topics: event.topics.map((topic) => topic.slug),
     tier: event.tier ?? "",
     latitude: event.latitude,
     longitude: event.longitude,
@@ -141,7 +170,7 @@ function useReviewWizard(event: EventListItem, _user: SessionUser): UseReviewWiz
   }, [])
 
   const updateField = useCallback(
-    (field: keyof ReviewFormData, value: string | number): void => {
+    (field: keyof ReviewFormData, value: string | number | string[]): void => {
       setFormData((prev) => ({ ...prev, [field]: value }))
       // Clear the validation error for the field the reviewer just edited so the
       // error message disappears as soon as they start correcting the value.

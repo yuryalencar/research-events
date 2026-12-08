@@ -228,8 +228,12 @@ func TestEventRepository_AddDeadlines_AlwaysWritesEventUpdatedAuditLog(t *testin
 		model.AuditEntityEvent, got.ID, model.AuditActionUpdated).First(&log).Error
 	require.NoError(t, err)
 	assert.Equal(t, got.LastUpdatedByID, log.ChangedByID)
-	assert.Contains(t, string(log.Diff), "last_updated_by_id")
-	assert.NotContains(t, string(log.Diff), string(rune(originalLastUpdatedByID))) // sanity: diff is non-trivial JSON
+	// Compare the real before/after values. (Formatting the ID with string(rune(id))
+	// would produce a Unicode character, not digits, and can collide with JSON syntax.)
+	var diff map[string]map[string]uint
+	require.NoError(t, json.Unmarshal(log.Diff, &diff))
+	assert.Equal(t, map[string]uint{"before": originalLastUpdatedByID, "after": got.LastUpdatedByID}, diff["last_updated_by_id"])
+	assert.NotEqual(t, originalLastUpdatedByID, got.LastUpdatedByID)
 }
 
 func TestEventRepository_AddDeadlines_ReturnsEventWithAllActiveDeadlines(t *testing.T) {
@@ -723,8 +727,8 @@ func TestAuditLog_BatchDeadlinesAddedAction_IsAllowedByConstraint(t *testing.T) 
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://models2026.example.org", Domain: "computer_science",
-		Status: model.EventStatusApproved, Year: 2026,
+		WebsiteURL: "https://models2026.example.org",
+		Status:     model.EventStatusApproved, Year: 2026,
 		CreatedByID: user.ID, LastUpdatedByID: user.ID,
 	}
 	require.NoError(t, tx.Create(&event).Error)
@@ -758,8 +762,8 @@ func TestAuditLog_DeadlineCancelledAction_IsAllowedByConstraint(t *testing.T) {
 		Latitude: -8.04, Longitude: -34.87,
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
-		WebsiteURL: "https://models2026.example.org", Domain: "computer_science",
-		Status: model.EventStatusApproved, Year: 2026,
+		WebsiteURL: "https://models2026.example.org",
+		Status:     model.EventStatusApproved, Year: 2026,
 		CreatedByID: user.ID, LastUpdatedByID: user.ID,
 	}
 	require.NoError(t, tx.Create(&event).Error)

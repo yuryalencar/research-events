@@ -5,7 +5,8 @@ import dynamic from "next/dynamic"
 import { useTranslations } from "next-intl"
 
 import { COUNTRIES } from "@/lib/countries"
-import { DOMAINS, TIERS } from "@/lib/constants"
+import { TIERS, MAX_SUMMARY_LENGTH, MAX_NOTE_LENGTH } from "@/lib/constants"
+import { TopicPicker } from "@/components/events/TopicPicker"
 import type { ReviewFormData } from "@/hooks/useReviewWizard"
 import type { EventStatus } from "@/types/api"
 
@@ -23,7 +24,7 @@ interface ReviewStep1DetailsProps {
   status: EventStatus
   onBack: () => void
   onNext: () => void
-  onChange: (field: keyof ReviewFormData, value: string | number) => void
+  onChange: (field: keyof ReviewFormData, value: string | number | string[]) => void
 }
 
 // --- Sub-components ---
@@ -87,7 +88,7 @@ function ReviewStep1Details({
 
   const field =
     (name: keyof ReviewFormData) =>
-    (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>): void => {
+    (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>): void => {
       onChange(name, e.target.value)
     }
 
@@ -110,19 +111,41 @@ function ReviewStep1Details({
           />
         </Field>
 
+        <Field label={t("fields.fullNameLabel")} error={errors.fullName}>
+          <input
+            type="text"
+            value={formData.fullName}
+            onChange={field("fullName")}
+            className={errors.fullName ? errorInputClass : inputClass}
+          />
+        </Field>
+
+        <Field label={t("fields.summaryLabel")} error={errors.summary} hint={t("fields.summaryHint", { max: MAX_SUMMARY_LENGTH })}>
+          <textarea
+            value={formData.summary}
+            onChange={field("summary")}
+            rows={3}
+            className={errors.summary ? errorInputClass : inputClass}
+          />
+        </Field>
+
+        <Field label={t("fields.noteLabel")} error={errors.note} hint={t("fields.noteHint", { max: MAX_NOTE_LENGTH })}>
+          <textarea
+            value={formData.note}
+            onChange={field("note")}
+            rows={3}
+            className={errors.note ? errorInputClass : inputClass}
+          />
+        </Field>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={t("fields.domainLabel")} required>
-            <select
-              value={formData.domain}
-              onChange={field("domain")}
-              className={inputClass}
-            >
-              {DOMAINS.map((d) => (
-                <option key={d} value={d}>
-                  {d === "computer_science" ? "Computer Science" : d}
-                </option>
-              ))}
-            </select>
+          <Field label={t("fields.topicsLabel")} error={errors.topics} required>
+            <TopicPicker
+              selected={formData.topics}
+              onChange={(slugs) => onChange("topics", slugs)}
+              hasError={Boolean(errors.topics)}
+              includeRetired
+            />
           </Field>
 
           <Field label={t("fields.tierLabel")}>

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,7 +66,7 @@ func existingEvent() model.Event {
 		StartDate:       time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
 		EndDate:         time.Date(2026, 5, 18, 0, 0, 0, 0, time.UTC),
 		WebsiteURL:      "https://icse2026.example.org",
-		Domain:          "computer_science",
+		Topics:          []model.Topic{{ID: 1, Slug: "computer-science", Name: "Computer Science"}},
 		Tier:            "A",
 		Status:          model.EventStatusPending,
 		Year:            2026,
@@ -402,4 +403,124 @@ func TestAdminEventHandler_Review_SlugCollision_Returns409(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, rec.Code)
 	assert.Equal(t, "SLUG_ALREADY_EXISTS", responseCode(t, rec))
+}
+
+// --- Topics (ticket #2) ---
+
+func TestAdminEventHandler_Review_TopicsEdit_ArePassedToRepositoryAsTheNewTopicSet(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+	repo.EXPECT().Review(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ any, updated model.Event, log model.AuditLog) (model.Event, error) {
+			require.Len(t, updated.Topics, 2)
+			assert.Equal(t, "computer-science", updated.Topics[0].Slug)
+			assert.Equal(t, "software-engineering", updated.Topics[1].Slug)
+			assert.Contains(t, string(log.Diff), `"topics"`, "an AuditLog diff records the Topic change")
+			return updated, nil
+		})
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{
+		"action": "approve",
+		"event":  map[string]any{"topics": []string{"computer-science", "software-engineering"}},
+	}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestAdminEventHandler_Review_EmptyTopicsEdit_ReturnsValidationError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{"action": "approve", "event": map[string]any{"topics": []string{}}}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "VALIDATION_ERROR", responseCode(t, rec))
+}
+
+func TestAdminEventHandler_Review_UnknownTopic_ReturnsValidationError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+	repo.EXPECT().Review(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(model.Event{}, fmt.Errorf("%w: %q", repository.ErrUnknownTopic, "astrology"))
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{"action": "approve", "event": map[string]any{"topics": []string{"astrology"}}}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "VALIDATION_ERROR", responseCode(t, rec))
+}
+
+// --- Full name, Summary and Note (issue #4) ---
+
+func TestAdminEventHandler_Review_EditsFullNameSummaryNote_AreAuditedAndPersisted(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+	repo.EXPECT().Review(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ any, updated model.Event, log model.AuditLog) (model.Event, error) {
+			assert.Equal(t, "Full", updated.FullName)
+			assert.Equal(t, "Sum", updated.Summary)
+			assert.Equal(t, "Note", updated.Note)
+			assert.Contains(t, string(log.Diff), `"full_name"`)
+			assert.Contains(t, string(log.Diff), `"summary"`)
+			assert.Contains(t, string(log.Diff), `"note"`)
+			return updated, nil
+		})
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{
+		"action": "approve",
+		"event":  map[string]any{"full_name": "Full", "summary": "Sum", "note": "Note"},
+	}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestAdminEventHandler_Review_NoteTooLong_Returns400(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockEventRepository(ctrl)
+	existing := existingEvent()
+	repo.EXPECT().FindByID(gomock.Any(), existing.ID).Return(existing, nil)
+
+	h := handler.NewAdminEventHandler(repo, testLogger)
+	rec := httptest.NewRecorder()
+	body := map[string]any{
+		"action": "approve",
+		"event":  map[string]any{"note": strings.Repeat("a", 501)},
+	}
+
+	reviewMux(h).ServeHTTP(rec, reviewReq(t, existing.ID, "admin", 1, body))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }

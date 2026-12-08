@@ -6,6 +6,16 @@ import { submitEvent } from "@/lib/api/events"
 import { ApiError } from "@/lib/api/client"
 import type { SubmitEventResult } from "@/types/api"
 
+// Validation now stores its errors in React state, so it must run inside act() for the
+// re-rendered errors to be visible; this returns the validity flag it computed.
+function runValidation(result: { current: { validateStep2: () => boolean } }): boolean {
+  let valid = false
+  act(() => {
+    valid = result.current.validateStep2()
+  })
+  return valid
+}
+
 vi.mock("@/lib/api/events", () => ({
   submitEvent: vi.fn(),
 }))
@@ -16,9 +26,9 @@ vi.mock("@/lib/api/events", () => ({
 const validStep2Data = {
   submitterName: "Alice",
   submitterEmail: "alice@example.com",
-  fullName: "International Conference on Software Engineering 2026",
+  name: "International Conference on Software Engineering 2026",
   slug: "ICSE2026",
-  domain: "computer_science",
+  topics: ["computer-science", "software-engineering"] as string[],
   tier: "" as const,
   startDate: "2026-05-01",
   endDate: "2026-05-05",
@@ -32,6 +42,9 @@ const validStep2Data = {
 const mockSubmitResult: SubmitEventResult = {
   id: 1,
   name: "International Conference on Software Engineering 2026",
+  full_name: "",
+  summary: "",
+  note: "",
   slug: "ICSE2026",
   country: "Brazil",
   city: "São Paulo",
@@ -40,7 +53,7 @@ const mockSubmitResult: SubmitEventResult = {
   start_date: "2026-05-01",
   end_date: "2026-05-05",
   website_url: "https://icse2026.org",
-  domain: "computer_science",
+  topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
   tier: "unranked",
   status: "pending",
   created_by: { id: 1, name: "Alice", email: "alice@example.com" },
@@ -73,7 +86,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("submitterName", "")
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.submitterName).toBeTruthy()
   })
 
@@ -85,7 +98,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("submitterEmail", "")
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.submitterEmail).toBeTruthy()
   })
 
@@ -98,7 +111,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("slug", "ICSE 2026!")
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.slug).toBeTruthy()
   })
 
@@ -111,7 +124,7 @@ describe("useSubmitWizard", () => {
       result.current.updateField("endDate", "2026-04-01")
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.endDate).toBeTruthy()
   })
 
@@ -124,8 +137,33 @@ describe("useSubmitWizard", () => {
       result.current.updateField("latitude", null)
     })
 
-    expect(result.current.validateStep2()).toBe(false)
+    expect(runValidation(result)).toBe(false)
     expect(result.current.errors.location).toBeTruthy()
+  })
+
+  it("validateStep2 returns false and sets a topics error when no Topic is chosen", () => {
+    // Ticket #2: an Event needs at least one Topic.
+    const { result } = renderHook(() => useSubmitWizard())
+    act(() => fillStep2(result.current))
+    act(() => result.current.updateField("topics", []))
+
+    expect(runValidation(result)).toBe(false)
+    expect(result.current.errors.topics).toBeTruthy()
+  })
+
+  it("validateStep2 returns false and sets a topics error when more than 5 Topics are chosen", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+    act(() => fillStep2(result.current))
+    act(() => result.current.updateField("topics", ["a", "b", "c", "d", "e", "f"]))
+
+    expect(runValidation(result)).toBe(false)
+    expect(result.current.errors.topics).toBeTruthy()
+  })
+
+  it("starts with no Topic chosen, so the contributor must pick one", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+
+    expect(result.current.formData.topics).toEqual([])
   })
 
   it("validateStep2 returns true and clears errors for a fully valid payload", () => {
@@ -133,7 +171,7 @@ describe("useSubmitWizard", () => {
 
     act(() => fillStep2(result.current))
 
-    expect(result.current.validateStep2()).toBe(true)
+    expect(runValidation(result)).toBe(true)
     expect(Object.keys(result.current.errors)).toHaveLength(0)
   })
 
@@ -151,7 +189,7 @@ describe("useSubmitWizard", () => {
     })
 
     expect(submitEvent).toHaveBeenCalledWith({
-      name: validStep2Data.fullName,
+      name: validStep2Data.name,
       slug: validStep2Data.slug,
       country: validStep2Data.country,
       city: validStep2Data.city,
@@ -160,13 +198,96 @@ describe("useSubmitWizard", () => {
       start_date: validStep2Data.startDate,
       end_date: validStep2Data.endDate,
       website_url: validStep2Data.websiteUrl,
-      domain: validStep2Data.domain,
+      topics: validStep2Data.topics,
       submitter: {
         name: validStep2Data.submitterName,
         email: validStep2Data.submitterEmail,
       },
       deadlines: [],
     })
+  })
+
+  // --- Full name, Summary and Note (issue #4) ---
+
+  it("submit includes full_name, summary and note when provided", async () => {
+    vi.mocked(submitEvent).mockResolvedValue(mockSubmitResult)
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => {
+      fillStep2(result.current)
+      result.current.updateField("fullName", "Intl Conf on SE")
+      result.current.updateField("summary", "About it.")
+      result.current.updateField("note", "Abstract due Jan 15")
+    })
+    await act(async () => {
+      await result.current.submit(true)
+    })
+
+    expect(submitEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ full_name: "Intl Conf on SE", summary: "About it.", note: "Abstract due Jan 15" }),
+    )
+  })
+
+  it("submit omits full_name, summary and note when left blank", async () => {
+    vi.mocked(submitEvent).mockResolvedValue(mockSubmitResult)
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => fillStep2(result.current))
+    await act(async () => {
+      await result.current.submit(true)
+    })
+
+    const payload = vi.mocked(submitEvent).mock.calls[0][0]
+    expect(payload).not.toHaveProperty("full_name")
+    expect(payload).not.toHaveProperty("summary")
+    expect(payload).not.toHaveProperty("note")
+  })
+
+  it("validateStep2 rejects a summary over 280 characters and a note over 500", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => {
+      fillStep2(result.current)
+      result.current.updateField("summary", "a".repeat(281))
+      result.current.updateField("note", "a".repeat(501))
+    })
+    act(() => {
+      result.current.validateStep2()
+    })
+
+    expect(result.current.errors.summary).toBeDefined()
+    expect(result.current.errors.note).toBeDefined()
+  })
+
+  it("validateStep2 accepts a summary of exactly 280 characters and a note of exactly 500", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => {
+      fillStep2(result.current)
+      result.current.updateField("summary", "a".repeat(280))
+      result.current.updateField("note", "a".repeat(500))
+    })
+
+    let valid = false
+    act(() => {
+      valid = result.current.validateStep2()
+    })
+    expect(valid).toBe(true)
+  })
+
+  it("validateStep2 measures length after trimming, matching what is sent", () => {
+    const { result } = renderHook(() => useSubmitWizard())
+
+    act(() => {
+      fillStep2(result.current)
+      result.current.updateField("summary", "a".repeat(280) + "   ")
+    })
+
+    let valid = false
+    act(() => {
+      valid = result.current.validateStep2()
+    })
+    expect(valid).toBe(true)
   })
 
   it("submit sets submittedEvent on 201 success", async () => {

@@ -25,11 +25,11 @@ describe("listEvents", () => {
     const events: EventListItem[] = []
     vi.mocked(apiRequestWithMeta).mockResolvedValue({ data: events, meta: { page: 1, total: 0 } })
 
-    const params: ListEventsParams = { year: 2026, domain: "computer_science", status: "pending" }
+    const params: ListEventsParams = { year: 2026, topic: "computer-science", status: "pending" }
     const result = await listEvents(params)
 
     expect(apiRequestWithMeta).toHaveBeenCalledWith(
-      "/api/v1/events?year=2026&domain=computer_science&status=pending",
+      "/api/v1/events?year=2026&topic=computer-science&status=pending",
     )
     expect(result).toEqual({ data: events, meta: { page: 1, total: 0 } })
   })
@@ -55,12 +55,15 @@ describe("submitEvent", () => {
       start_date: "2026-06-01",
       end_date: "2026-06-03",
       website_url: "https://example.com",
-      domain: "computer_science",
+      topics: ["computer-science"],
       submitter: { name: "Ana", email: "ana@example.com" },
     }
     const result: SubmitEventResult = {
       id: 1,
       name: "Conf",
+      full_name: "",
+      summary: "",
+      note: "",
       slug: "conf",
       country: "Brazil",
       city: "Rio",
@@ -69,7 +72,7 @@ describe("submitEvent", () => {
       start_date: "2026-06-01",
       end_date: "2026-06-03",
       website_url: "https://example.com",
-      domain: "computer_science",
+      topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
       tier: "unranked",
       status: "pending",
       created_by: { id: 1, name: "Ana", email: "ana@example.com" },

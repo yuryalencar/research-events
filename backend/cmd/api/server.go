@@ -13,6 +13,7 @@ import (
 	"github.com/yuryalencar/research-events/internal/config"
 	"github.com/yuryalencar/research-events/internal/handler"
 	"github.com/yuryalencar/research-events/internal/health"
+	"github.com/yuryalencar/research-events/internal/importer"
 	"github.com/yuryalencar/research-events/internal/middleware"
 	"github.com/yuryalencar/research-events/internal/repository"
 )
@@ -35,6 +36,7 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	userRepo := repository.NewUserRepository(db)
 	auditRepo := repository.NewAuditRepository(db)
 	eventRepo := repository.NewEventRepository(db)
+	topicRepo := repository.NewTopicRepository(db)
 
 	// --- Handlers ---
 	authHandler := handler.NewAuthHandler(userRepo, cfg.JWTSecret, logger)
@@ -42,6 +44,10 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	adminEventHandler := handler.NewAdminEventHandler(eventRepo, logger)
 	eventHandler := handler.NewEventHandler(eventRepo, logger)
 	userHandler := handler.NewUserHandler(userRepo, logger)
+	topicHandler := handler.NewTopicHandler(topicRepo, logger)
+	adminTopicHandler := handler.NewAdminTopicHandler(topicRepo, logger)
+	adminImportReviewHandler := handler.NewAdminImportReviewHandler(importer.NewReviewStore(db), logger)
+	adminImportRunHandler := handler.NewAdminImportRunHandler(importer.NewRunStore(db), logger)
 
 	// --- Middleware ---
 	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret, userRepo)
@@ -85,6 +91,11 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	// Public event list — no auth, rate-limited per events-list.yaml.
 	mux.Handle("GET /api/v1/events",
 		publicHighRateLimiter.Limit(http.HandlerFunc(eventHandler.List)))
+
+	// Public topic list — no auth. Same generous limit as the events list since the
+	// globe filters and the submit form both load it on page open.
+	mux.Handle("GET /api/v1/topics",
+		publicHighRateLimiter.Limit(http.HandlerFunc(topicHandler.List)))
 
 	// Public deadline additions to an approved event — no auth, rate-limited
 	// per events-deadlines-add.yaml.
@@ -165,6 +176,27 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 			),
 		),
 	)
+
+	// Topic management — admin only. Retire (not delete) keeps Topics on existing Events.
+	adminOnly := func(h http.HandlerFunc) http.Handler {
+		return authMiddleware.RequireAuth(middleware.RequireRole("admin")(h))
+	}
+	mux.Handle("GET /api/v1/admin/topics", adminOnly(adminTopicHandler.List))
+	mux.Handle("POST /api/v1/admin/topics", adminOnly(adminTopicHandler.Create))
+	mux.Handle("PATCH /api/v1/admin/topics/{id}", adminOnly(adminTopicHandler.Rename))
+	mux.Handle("POST /api/v1/admin/topics/{id}/retire", adminOnly(adminTopicHandler.Retire))
+
+	// Import review queue — admin only (moderators get 403): possible duplicates,
+	// URL changes, held records, conflicts and Events missing upstream.
+	mux.Handle("GET /api/v1/admin/import-runs", adminOnly(adminImportRunHandler.List))
+	mux.Handle("GET /api/v1/admin/import-runs/{id}", adminOnly(adminImportRunHandler.Get))
+	mux.Handle("GET /api/v1/admin/import-reviews", adminOnly(adminImportReviewHandler.List))
+	mux.Handle("GET /api/v1/admin/import-reviews/missing", adminOnly(adminImportReviewHandler.ListMissing))
+	mux.Handle("GET /api/v1/admin/import-reviews/held", adminOnly(adminImportReviewHandler.ListHeld))
+	mux.Handle("GET /api/v1/admin/import-reviews/conflicts", adminOnly(adminImportReviewHandler.ListConflicts))
+	mux.Handle("POST /api/v1/admin/import-reviews/conflicts/{id}/resolve", adminOnly(adminImportReviewHandler.ResolveConflict))
+	mux.Handle("POST /api/v1/admin/import-reviews/{id}/approve-match", adminOnly(adminImportReviewHandler.ApproveMatch))
+	mux.Handle("POST /api/v1/admin/import-reviews/{id}/decline-match", adminOnly(adminImportReviewHandler.DeclineMatch))
 
 	// Admin/moderator endpoint — RequireAuth then RequireRole("admin", "moderator").
 	mux.Handle("PATCH /api/v1/admin/events/{id}/review",

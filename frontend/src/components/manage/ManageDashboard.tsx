@@ -79,9 +79,27 @@ function ManageDashboard({ user }: ManageDashboardProps): JSX.Element {
 
       <main className="pb-4 pt-9 sm:pt-11">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 sm:px-6">
-        {/* Admin-only link to the user management section */}
+        {/* Admin-only links to the Topic and user management sections */}
         {user.role === "admin" && (
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-4">
+            <Link
+              href={`/${locale}/manage/admin/topics`}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              {t("manageTopicsLink")}
+            </Link>
+            <Link
+              href={`/${locale}/manage/admin/import-reviews`}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              {t("manageImportReviewsLink")}
+            </Link>
+            <Link
+              href={`/${locale}/manage/admin/import-runs`}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              {t("manageImportRunsLink")}
+            </Link>
             <Link
               href={`/${locale}/manage/admin/users`}
               className="text-xs text-muted-foreground hover:text-foreground"

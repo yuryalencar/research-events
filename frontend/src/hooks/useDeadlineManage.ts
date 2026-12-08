@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from "react"
+import { useState, useCallback, useMemo } from "react"
 
 import { cancelDeadline, supersedeDeadline, addDeadlines } from "@/lib/api/events"
 import { ApiError } from "@/lib/api/client"
@@ -169,17 +169,12 @@ function useDeadlineManage(event: EventListItem): UseDeadlineManageReturn {
     cancelled: number
   } | null>(null)
 
-  // Errors live in a ref so validate() callers can read them synchronously
-  // without waiting for a re-render. setErrorVersion triggers the re-render
-  // so components update after errors change.
-  const errorsRef = useRef<DeadlineErrors>({})
-  const [, setErrorVersion] = useState(0)
+  // Errors are plain state: every validation replaces the whole object, so the
+  // component re-renders with the new errors and never reads a ref during render.
+  const [errors, setErrors] = useState<DeadlineErrors>({})
 
   const applyErrors = useCallback((next: DeadlineErrors): void => {
-    const current = errorsRef.current
-    Object.keys(current).forEach(k => delete (current as DeadlineErrors)[k])
-    Object.assign(current, next)
-    setErrorVersion(v => v + 1)
+    setErrors({ ...next })
   }, [])
 
   const hasChanges = useMemo(() => {
@@ -348,7 +343,7 @@ function useDeadlineManage(event: EventListItem): UseDeadlineManageReturn {
     deadlineStates,
     newDeadlines,
     contributor,
-    errors: errorsRef.current,
+    errors,
     apiError,
     pageState,
     hasChanges,

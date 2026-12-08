@@ -1,0 +1,49 @@
+endpoint: GET /api/v1/topics
+
+description: >
+  Public endpoint that lists every ACTIVE (not retired) Topic an event can be tagged with, ordered by
+  name. The submit form, the review form and the globe filter panel all load it
+  on page open. Topic management (create / rename / retire) is a separate,
+  admin-only feature: see admin-topics-manage.yaml.
+
+request:
+  auth: none
+  query_params:
+    include_retired: "true" (optional) — also returns retired Topics, each with retired_at; used by the filter panel and the review picker
+
+responses:
+  200:
+    description: All Topics, ordered by name ascending
+    body:
+      code: TOPICS_LISTED
+      data:
+        - id: number
+          slug: string # stable key used in requests, e.g. "computer-science"
+          name: string # display name, e.g. "Computer Science"
+  429:
+    description: Rate limit exceeded
+    body:
+      error:
+        code: RATE_LIMIT_EXCEEDED
+
+rules:
+  - Seeded with "computer-science" (Computer Science) and "software-engineering"
+    (Software Engineering) by migration 011_create_topics.sql
+  - Rate-limited with the same generous limiter as GET /api/v1/events
+    (120 requests/minute per IP, burst 30)
+  - Topic names are stored in the database and are not localized
+
+permissions:
+  - Public endpoint — no authentication required
+
+border_cases:
+  - No Topics in the table → 200 with data: []
+  - 31st request in the same minute from one IP (burst 30 exhausted) → 429
+    RATE_LIMIT_EXCEEDED
+
+definition_of_done:
+  - Returns 200 with the seeded Topics ordered by name
+  - Returns 200 with data: [] when the table is empty
+  - Each item carries id, slug and name
+  - Requires no cookie or token
+  - Covered by backend/cmd/api/topics_db_test.go and repository/topic_test.go

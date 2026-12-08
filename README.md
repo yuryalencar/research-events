@@ -216,6 +216,8 @@ make generate-types     # regenerate frontend types from OpenAPI spec
 | Database: Users table | [database-users.yaml](specs/backend/database-users.yaml) | Done |
 | Events: Submit | [events-submit.yaml](specs/backend/events-submit.yaml) | Done |
 | Events: List | [events-list.yaml](specs/backend/events-list.yaml) | Done |
+| Topics: List | [topics-list.yaml](specs/backend/topics-list.yaml) | Done |
+| Admin: Manage Topics | [admin-topics-manage.yaml](specs/backend/admin-topics-manage.yaml) | Done |
 | Events: Add Deadlines | [events-deadlines-add.yaml](specs/backend/events-deadlines-add.yaml) | Done |
 | Events: Cancel a Deadline | [events-deadlines-cancel.yaml](specs/backend/events-deadlines-cancel.yaml) | Done |
 | Deadlines: time + timezone fields | [deadlines-add-time-timezone.yaml](specs/backend/deadlines-add-time-timezone.yaml) | Done |

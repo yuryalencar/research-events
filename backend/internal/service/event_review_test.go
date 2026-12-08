@@ -7,6 +7,7 @@ package service_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,7 +36,7 @@ func approvedEvent() model.Event {
 		StartDate:       time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:         time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
 		WebsiteURL:      "https://models2026.example.org",
-		Domain:          "computer_science",
+		Topics:          []model.Topic{{ID: 1, Slug: "computer-science", Name: "Computer Science"}},
 		Tier:            "A",
 		Status:          model.EventStatusApproved,
 		Year:            2026,
@@ -172,7 +173,7 @@ func TestApplyReview_PartialEdits_OnlyOverridesProvidedFields(t *testing.T) {
 	assert.True(t, existing.StartDate.Equal(updated.StartDate))
 	assert.True(t, existing.EndDate.Equal(updated.EndDate))
 	assert.Equal(t, existing.WebsiteURL, updated.WebsiteURL)
-	assert.Equal(t, existing.Domain, updated.Domain)
+	assert.Equal(t, existing.Topics, updated.Topics)
 	assert.Equal(t, existing.Tier, updated.Tier)
 	assert.Equal(t, existing.Year, updated.Year)
 }
@@ -286,14 +287,15 @@ func TestValidateEditedEvent_InvalidWebsiteURL_ReturnsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "website_url must be a valid http or https URL")
 }
 
-func TestValidateEditedEvent_UnrecognizedDomain_ReturnsError(t *testing.T) {
+func TestValidateEditedEvent_NoTopics_ReturnsError(t *testing.T) {
+	// Ticket #2: an Event always keeps at least one Topic, even when edited in review.
 	event := approvedEvent()
-	event.Domain = "medicine"
+	event.Topics = nil
 
 	err := service.ValidateEditedEvent(event)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "is not a recognized domain")
+	assert.Contains(t, err.Error(), "between 1 and 5")
 }
 
 func TestValidateEditedEvent_UnrecognizedTier_ReturnsError(t *testing.T) {
@@ -384,7 +386,7 @@ func TestBuildReviewAuditLog_DiffOmitsUnchangedFields(t *testing.T) {
 	assert.NotContains(t, diff, "country")
 	assert.NotContains(t, diff, "city")
 	assert.NotContains(t, diff, "website_url")
-	assert.NotContains(t, diff, "domain")
+	assert.NotContains(t, diff, "topics")
 	assert.NotContains(t, diff, "tier")
 	assert.NotContains(t, diff, "start_date")
 	assert.NotContains(t, diff, "end_date")
@@ -442,4 +444,127 @@ func TestBuildReviewAuditLog_SetsChangedByIDToReviewerAndEntity(t *testing.T) {
 	assert.Equal(t, uint(9), log.ChangedByID)
 	assert.Equal(t, model.AuditEntityEvent, log.EntityType)
 	assert.Equal(t, existing.ID, log.EntityID)
+}
+
+// --- Topics (ticket #2) ---
+
+func TestApplyReview_TopicsEdit_ReplacesTheWholeTopicSet(t *testing.T) {
+	existing := approvedEvent() // Topics: computer-science
+	topics := []string{"software-engineering", "security"}
+
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event:  &service.EventEditInput{Topics: &topics},
+	}, adminReviewer())
+
+	require.Len(t, updated.Topics, 2)
+	assert.Equal(t, "software-engineering", updated.Topics[0].Slug)
+	assert.Equal(t, "security", updated.Topics[1].Slug)
+	// Immutability: the input event still has its original Topics.
+	require.Len(t, existing.Topics, 1)
+	assert.Equal(t, "computer-science", existing.Topics[0].Slug)
+}
+
+func TestApplyReview_NoTopicsEdit_KeepsTopics(t *testing.T) {
+	existing := approvedEvent()
+
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event:  &service.EventEditInput{Tier: ptrString("B")},
+	}, adminReviewer())
+
+	assert.Equal(t, existing.Topics, updated.Topics)
+}
+
+func TestBuildReviewAuditLog_ChangedTopics_RecordsBeforeAndAfterSlugs(t *testing.T) {
+	// Every state change writes an AuditLog row — Topic edits included.
+	existing := approvedEvent()
+	topics := []string{"computer-science", "software-engineering"}
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event:  &service.EventEditInput{Topics: &topics},
+	}, adminReviewer())
+
+	log, err := service.BuildReviewAuditLog(existing, updated, adminReviewer(), nil)
+	require.NoError(t, err)
+
+	var diff map[string]map[string]any
+	require.NoError(t, json.Unmarshal(log.Diff, &diff))
+	require.Contains(t, diff, "topics")
+	assert.Equal(t, []any{"computer-science"}, diff["topics"]["before"])
+	assert.Equal(t, []any{"computer-science", "software-engineering"}, diff["topics"]["after"])
+}
+
+func TestBuildReviewAuditLog_SameTopicsInDifferentOrder_OmitsTopicsFromDiff(t *testing.T) {
+	existing := approvedEvent()
+	existing.Topics = []model.Topic{{Slug: "a"}, {Slug: "b"}}
+	topics := []string{"b", "a"}
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event:  &service.EventEditInput{Topics: &topics},
+	}, adminReviewer())
+
+	log, err := service.BuildReviewAuditLog(existing, updated, adminReviewer(), nil)
+	require.NoError(t, err)
+
+	var diff map[string]map[string]any
+	require.NoError(t, json.Unmarshal(log.Diff, &diff))
+	assert.NotContains(t, diff, "topics")
+}
+
+func TestValidateEditedEvent_SixTopics_ReturnsError(t *testing.T) {
+	event := approvedEvent()
+	event.Topics = []model.Topic{{Slug: "a"}, {Slug: "b"}, {Slug: "c"}, {Slug: "d"}, {Slug: "e"}, {Slug: "f"}}
+
+	err := service.ValidateEditedEvent(event)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "between 1 and 5")
+}
+
+// --- Full name, Summary and Note (issue #4) ---
+
+func TestApplyReview_EditsFullNameSummaryNote(t *testing.T) {
+	existing := approvedEvent()
+
+	updated := service.ApplyReview(existing, service.ReviewEventInput{
+		Action: "approve",
+		Event: &service.EventEditInput{
+			FullName: ptrString("Full"),
+			Summary:  ptrString("Sum"),
+			Note:     ptrString("Note"),
+		},
+	}, adminReviewer())
+
+	assert.Equal(t, "Full", updated.FullName)
+	assert.Equal(t, "Sum", updated.Summary)
+	assert.Equal(t, "Note", updated.Note)
+	assert.Empty(t, existing.FullName, "input must not be mutated")
+}
+
+func TestValidateEditedEvent_SummaryOver280_ReturnsError(t *testing.T) {
+	event := approvedEvent()
+	event.Summary = strings.Repeat("a", 281)
+
+	err := service.ValidateEditedEvent(event)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "summary")
+}
+
+func TestBuildReviewAuditLog_RecordsFullNameSummaryNoteChanges(t *testing.T) {
+	existing := approvedEvent()
+	updated := existing
+	updated.FullName = "Full"
+	updated.Summary = "Sum"
+	updated.Note = "Note"
+
+	log, err := service.BuildReviewAuditLog(existing, updated, adminReviewer(), nil)
+
+	require.NoError(t, err)
+	var diff map[string]map[string]any
+	require.NoError(t, json.Unmarshal(log.Diff, &diff))
+	assert.Equal(t, "Full", diff["full_name"]["after"])
+	assert.Equal(t, "Sum", diff["summary"]["after"])
+	assert.Equal(t, "Note", diff["note"]["after"])
 }

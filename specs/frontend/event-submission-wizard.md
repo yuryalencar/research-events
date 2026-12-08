@@ -91,7 +91,7 @@ GET /api/v1/events?status=pending&year=<year>&page=<page>&page_size=10
 |---|---|---|
 | Full event name | yes | Label: "Full event name" — encourages complete official name |
 | Slug | yes | Hint below field: "Short version + year, e.g. MODELS2026 — letters, numbers, hyphens, underscores only." |
-| Domain | yes | Select; currently only "Computer Science" |
+| Topics | yes | Checkbox list loaded from `GET /api/v1/topics`; choose 1 to 5 (`MAX_TOPICS`), remaining boxes disable at the limit; sent as `topics: string[]` of slugs |
 | Tier | no | Select: A*, A, B, C, Unranked; placeholder "Unranked — I'm not sure"; CORE ranking |
 | Start date | yes | |
 | End date | yes | Must be ≥ start date |

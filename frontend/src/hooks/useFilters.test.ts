@@ -19,7 +19,7 @@ describe("useFilters", () => {
   it("optional filters are undefined in initial state", () => {
     const { result } = renderHook(() => useFilters(CURRENT_YEAR))
 
-    expect(result.current.draftFilters.domain).toBeUndefined()
+    expect(result.current.draftFilters.topic).toBeUndefined()
     expect(result.current.draftFilters.tier).toBeUndefined()
     expect(result.current.draftFilters.country).toBeUndefined()
     expect(result.current.draftFilters.firstDeadlineMonth).toBeUndefined()
@@ -47,13 +47,13 @@ describe("useFilters", () => {
     expect(result.current.activeFilters.year).toBe(CURRENT_YEAR)
   })
 
-  it("setDomain updates draft domain but not applied domain", () => {
+  it("setTopic updates draft topic but not applied topic", () => {
     const { result } = renderHook(() => useFilters(CURRENT_YEAR))
 
-    act(() => result.current.setDomain("computer_science"))
+    act(() => result.current.setTopic("computer-science"))
 
-    expect(result.current.draftFilters.domain).toBe("computer_science")
-    expect(result.current.activeFilters.domain).toBeUndefined()
+    expect(result.current.draftFilters.topic).toBe("computer-science")
+    expect(result.current.activeFilters.topic).toBeUndefined()
   })
 
   it("setTier updates draft tier but not applied tier", () => {
@@ -91,7 +91,7 @@ describe("useFilters", () => {
 
     act(() => {
       result.current.setYear(2025)
-      result.current.setDomain("computer_science")
+      result.current.setTopic("computer-science")
       result.current.setTier("A")
       result.current.setCountry("Brazil")
       result.current.setFirstDeadlineMonth(6)
@@ -100,7 +100,7 @@ describe("useFilters", () => {
 
     expect(result.current.activeFilters).toEqual({
       year: 2025,
-      domain: "computer_science",
+      topic: "computer-science",
       tier: "A",
       country: "Brazil",
       firstDeadlineMonth: 6,
@@ -153,14 +153,14 @@ describe("useFilters", () => {
     const { result } = renderHook(() => useFilters(CURRENT_YEAR))
 
     act(() => {
-      result.current.setDomain("computer_science")
+      result.current.setTopic("computer-science")
       result.current.setTier("A")
       result.current.setCountry("Brazil")
       result.current.setFirstDeadlineMonth(6)
     })
     act(() => result.current.reset())
 
-    expect(result.current.draftFilters.domain).toBeUndefined()
+    expect(result.current.draftFilters.topic).toBeUndefined()
     expect(result.current.draftFilters.tier).toBeUndefined()
     expect(result.current.draftFilters.country).toBeUndefined()
     expect(result.current.draftFilters.firstDeadlineMonth).toBeUndefined()
@@ -170,13 +170,13 @@ describe("useFilters", () => {
     const { result } = renderHook(() => useFilters(CURRENT_YEAR))
 
     act(() => {
-      result.current.setDomain("computer_science")
+      result.current.setTopic("computer-science")
       result.current.setTier("A")
     })
     act(() => result.current.apply())
     act(() => result.current.reset())
 
-    expect(result.current.activeFilters.domain).toBe("computer_science")
+    expect(result.current.activeFilters.topic).toBe("computer-science")
     expect(result.current.activeFilters.tier).toBe("A")
   })
 
@@ -209,7 +209,7 @@ describe("useFilters", () => {
   it("isDirty is true when draft has an optional filter that applied does not", () => {
     const { result } = renderHook(() => useFilters(CURRENT_YEAR))
 
-    act(() => result.current.setDomain("computer_science"))
+    act(() => result.current.setTopic("computer-science"))
 
     expect(result.current.isDirty).toBe(true)
   })
@@ -228,7 +228,7 @@ describe("useFilters", () => {
 
     act(() => {
       result.current.setYear(2025)
-      result.current.setDomain("computer_science")
+      result.current.setTopic("computer-science")
     })
     act(() => result.current.reset())
 
@@ -238,7 +238,7 @@ describe("useFilters", () => {
   it("isDirty is true after reset when active has applied values", () => {
     const { result } = renderHook(() => useFilters(CURRENT_YEAR))
 
-    act(() => result.current.setDomain("computer_science"))
+    act(() => result.current.setTopic("computer-science"))
     act(() => result.current.apply())
     act(() => result.current.reset())
 

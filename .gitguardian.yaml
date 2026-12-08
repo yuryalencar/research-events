@@ -1,0 +1,8 @@
+version: 2
+
+secret:
+  # The CI workflow starts a throwaway Postgres service container with the
+  # default "postgres" password. It lives only for the length of the job and
+  # protects nothing, so it is not a real secret.
+  ignored_paths:
+    - .github/workflows/ci.yml

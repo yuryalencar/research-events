@@ -17,7 +17,7 @@ The conference's own site, where the call for papers, registration, and all deta
 _Avoid_: Link, homepage
 
 **Topic**:
-A research area an **Event** belongs to, such as software engineering or security. An **Event** has one or more **Topics**, and filtering by a **Topic** matches any of them.
+A research area an **Event** belongs to, such as software engineering or security. An **Event** has one or more **Topics**, and filtering by a **Topic** matches any of them. An admin can add, rename or retire a **Topic**; a retired one stays on its existing **Events** but cannot be chosen for new ones.
 _Avoid_: Domain, category, area, tag
 
 **Full name**:

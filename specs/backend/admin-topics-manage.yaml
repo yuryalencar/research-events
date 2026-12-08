@@ -1,0 +1,45 @@
+endpoint: >
+  GET  /api/v1/admin/topics
+  POST /api/v1/admin/topics
+  PATCH /api/v1/admin/topics/{id}
+  POST /api/v1/admin/topics/{id}/retire
+
+description: >
+  Admins add, rename and retire Topics without a release (ticket #3). Retiring
+  keeps a Topic on its existing Events but stops it being chosen for new ones.
+
+request:
+  create_and_rename_body:
+    name: string (required, trimmed with inner whitespace runs collapsed to one space, 1-255 chars, must contain a letter or digit; the slug derived from it must be at most 100 characters)
+
+responses:
+  200: { code: TOPICS_LISTED | TOPIC_RENAMED | TOPIC_RETIRED, data: "{id, slug, name, retired_at}" }
+  201: { code: TOPIC_CREATED, data: "{id, slug, name, retired_at: null}" }
+  400: { code: VALIDATION_ERROR, note: "blank/over-long name, name whose slug exceeds 100 characters, malformed JSON, non-integer :id" }
+  401: { note: "anonymous (RequireAuth)" }
+  403: { code: FORBIDDEN, note: "moderator or contributor" }
+  404: { code: TOPIC_NOT_FOUND }
+  409:
+    codes:
+      - TOPIC_NAME_TAKEN        # name (case-insensitive) or derived slug already used, retired Topics included
+      - TOPIC_UNCHANGED         # rename to the identical name
+      - TOPIC_ALREADY_RETIRED
+
+rules:
+  - slug is derived from the name on create (lowercase, non-alphanumerics -> "-") and NEVER changes on rename
+  - GET /api/v1/admin/topics lists every Topic including retired; GET /api/v1/topics lists only active ones
+  - Submitting or reviewing an Event with a retired Topic it does not already have -> 400 VALIDATION_ERROR
+  - A retired Topic already on an Event stays on it, also across admin review edits
+  - Every create / rename / retire writes an AuditLog (entity_type=topic; actions created / updated / retired)
+    in the SAME transaction as the change — if the audit row fails, the change rolls back
+  - The Topic row is locked (SELECT ... FOR UPDATE) during rename/retire, so concurrent changes queue up
+  - Retired Topics keep holding their name, so it cannot be reused
+
+permissions:
+  - admin only
+
+definition_of_done:
+  - Admin can create, rename and retire; moderator 403, anonymous 401 (cmd/api/admin_topics_db_test.go)
+  - Duplicate names rejected case-insensitively with 409
+  - Retired Topic hidden from GET /topics and rejected for new Events, kept on existing ones
+  - One audit row per change

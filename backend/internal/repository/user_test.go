@@ -23,7 +23,9 @@ import (
 )
 
 // seed inserts a User inside the given transaction and returns it with its DB-assigned ID.
-func seedUser(t *testing.T, tx interface{ Create(value any) interface{ Error() error } }, u model.User) model.User {
+func seedUser(t *testing.T, tx interface {
+	Create(value any) interface{ Error() error }
+}, u model.User) model.User {
 	t.Helper()
 	// Use testDB directly through the tx GORM instance
 	return u

@@ -4,7 +4,7 @@ import { useState, useMemo, useCallback } from "react"
 
 interface EventFilters {
   year: number | undefined
-  domain?: string
+  topic?: string
   tier?: string
   country?: string
   firstDeadlineMonth?: number
@@ -15,7 +15,7 @@ interface UseFiltersReturn {
   activeFilters: EventFilters
   isDirty: boolean
   setYear: (year: number | undefined) => void
-  setDomain: (domain: string | undefined) => void
+  setTopic: (topic: string | undefined) => void
   setTier: (tier: string | undefined) => void
   setCountry: (country: string | undefined) => void
   setFirstDeadlineMonth: (month: number | undefined) => void
@@ -40,7 +40,7 @@ function useFilters(currentYear: number): UseFiltersReturn {
   const isDirty = useMemo(
     () =>
       draftFilters.year !== activeFilters.year ||
-      draftFilters.domain !== activeFilters.domain ||
+      draftFilters.topic !== activeFilters.topic ||
       draftFilters.tier !== activeFilters.tier ||
       draftFilters.country !== activeFilters.country ||
       draftFilters.firstDeadlineMonth !== activeFilters.firstDeadlineMonth,
@@ -51,8 +51,8 @@ function useFilters(currentYear: number): UseFiltersReturn {
     setDraftFilters((prev) => ({ ...prev, year }))
   }, [])
 
-  const setDomain = useCallback((domain: string | undefined) => {
-    setDraftFilters((prev) => ({ ...prev, domain }))
+  const setTopic = useCallback((topic: string | undefined) => {
+    setDraftFilters((prev) => ({ ...prev, topic }))
   }, [])
 
   const setTier = useCallback((tier: string | undefined) => {
@@ -83,7 +83,7 @@ function useFilters(currentYear: number): UseFiltersReturn {
     activeFilters,
     isDirty,
     setYear,
-    setDomain,
+    setTopic,
     setTier,
     setCountry,
     setFirstDeadlineMonth,

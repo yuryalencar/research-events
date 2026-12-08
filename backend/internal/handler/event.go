@@ -26,6 +26,9 @@ type EventHandler struct {
 // submitEventRequest is the JSON body for POST /api/v1/events/submit.
 type submitEventRequest struct {
 	Name       string            `json:"name"`
+	FullName   string            `json:"full_name"`
+	Summary    string            `json:"summary"`
+	Note       string            `json:"note"`
 	Slug       string            `json:"slug"`
 	Country    string            `json:"country"`
 	City       string            `json:"city"`
@@ -34,7 +37,7 @@ type submitEventRequest struct {
 	StartDate  string            `json:"start_date"`
 	EndDate    string            `json:"end_date"`
 	WebsiteURL string            `json:"website_url"`
-	Domain     string            `json:"domain"`
+	Topics     []string          `json:"topics"`
 	Tier       string            `json:"tier"`
 	Submitter  submitterRequest  `json:"submitter"`
 	Deadlines  []deadlineRequest `json:"deadlines"`
@@ -116,6 +119,10 @@ func (h *EventHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	event, deadlines, submitter := service.BuildSubmission(input)
 
 	created, err := h.eventRepo.Submit(r.Context(), event, deadlines, submitter)
+	if errors.Is(err, repository.ErrUnknownTopic) || errors.Is(err, repository.ErrRetiredTopic) {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
 	if err != nil {
 		h.logger.Error("failed to submit event", "slug", input.Slug, "error", err)
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")
@@ -159,7 +166,7 @@ func (h *EventHandler) List(w http.ResponseWriter, r *http.Request) {
 func toRawListEventsQuery(q url.Values) service.RawListEventsQuery {
 	return service.RawListEventsQuery{
 		Year:               q.Get("year"),
-		Domain:             q.Get("domain"),
+		Topic:              q.Get("topic"),
 		Country:            q.Get("country"),
 		Status:             q.Get("status"),
 		Tier:               q.Get("tier"),
@@ -187,7 +194,7 @@ func toListEventsFilter(input service.ListEventsInput) repository.ListEventsFilt
 	return repository.ListEventsFilter{
 		Year:               input.Year,
 		Status:             input.Status,
-		Domain:             input.Domain,
+		Topic:              input.Topic,
 		Country:            input.Country,
 		Tier:               input.Tier,
 		FirstDeadlineMonth: input.FirstDeadlineMonth,
@@ -217,6 +224,9 @@ func toSubmitEventInput(req submitEventRequest) (service.SubmitEventInput, error
 
 	return service.SubmitEventInput{
 		Name:       req.Name,
+		FullName:   req.FullName,
+		Summary:    req.Summary,
+		Note:       req.Note,
 		Slug:       req.Slug,
 		Country:    req.Country,
 		City:       req.City,
@@ -225,7 +235,7 @@ func toSubmitEventInput(req submitEventRequest) (service.SubmitEventInput, error
 		StartDate:  startDate,
 		EndDate:    endDate,
 		WebsiteURL: req.WebsiteURL,
-		Domain:     req.Domain,
+		Topics:     req.Topics,
 		Tier:       req.Tier,
 		Submitter: service.SubmitterInput{
 			Name:  req.Submitter.Name,
@@ -260,6 +270,9 @@ type deadlineResponse struct {
 type eventResponse struct {
 	ID         uint               `json:"id"`
 	Name       string             `json:"name"`
+	FullName   string             `json:"full_name"`
+	Summary    string             `json:"summary"`
+	Note       string             `json:"note"`
 	Slug       string             `json:"slug"`
 	Country    string             `json:"country"`
 	City       string             `json:"city"`
@@ -268,7 +281,7 @@ type eventResponse struct {
 	StartDate  string             `json:"start_date"`
 	EndDate    string             `json:"end_date"`
 	WebsiteURL string             `json:"website_url"`
-	Domain     string             `json:"domain"`
+	Topics     []topicResponse    `json:"topics"`
 	Tier       string             `json:"tier"`
 	Status     string             `json:"status"`
 	CreatedBy  userResponse       `json:"created_by"`
@@ -281,6 +294,9 @@ func toEventResponse(e model.Event) eventResponse {
 	return eventResponse{
 		ID:         e.ID,
 		Name:       e.Name,
+		FullName:   e.FullName,
+		Summary:    e.Summary,
+		Note:       e.Note,
 		Slug:       e.Slug,
 		Country:    e.Country,
 		City:       e.City,
@@ -289,7 +305,7 @@ func toEventResponse(e model.Event) eventResponse {
 		StartDate:  e.StartDate.Format(dateLayout),
 		EndDate:    e.EndDate.Format(dateLayout),
 		WebsiteURL: e.WebsiteURL,
-		Domain:     e.Domain,
+		Topics:     toTopicResponses(e.Topics),
 		Tier:       e.Tier,
 		Status:     string(e.Status),
 		CreatedBy: userResponse{
@@ -334,6 +350,9 @@ type listMeta struct {
 type eventListItemResponse struct {
 	ID            uint               `json:"id"`
 	Name          string             `json:"name"`
+	FullName      string             `json:"full_name"`
+	Summary       string             `json:"summary"`
+	Note          string             `json:"note"`
 	Slug          string             `json:"slug"`
 	Country       string             `json:"country"`
 	City          string             `json:"city"`
@@ -342,10 +361,11 @@ type eventListItemResponse struct {
 	StartDate     string             `json:"start_date"`
 	EndDate       string             `json:"end_date"`
 	WebsiteURL    string             `json:"website_url"`
-	Domain        string             `json:"domain"`
+	Topics        []topicResponse    `json:"topics"`
 	Status        string             `json:"status"`
 	Tier          string             `json:"tier"`
 	Year          int                `json:"year"`
+	ImportedFrom  *sourceResponse    `json:"imported_from"` // null for Submissions
 	CreatedBy     userResponse       `json:"created_by"`
 	LastUpdatedBy userResponse       `json:"last_updated_by"`
 	Deadlines     []deadlineResponse `json:"deadlines"`
@@ -357,20 +377,24 @@ type eventListItemResponse struct {
 // shape for GET /api/v1/events.
 func toEventListItemResponse(e model.Event) eventListItemResponse {
 	return eventListItemResponse{
-		ID:         e.ID,
-		Name:       e.Name,
-		Slug:       e.Slug,
-		Country:    e.Country,
-		City:       e.City,
-		Latitude:   e.Latitude,
-		Longitude:  e.Longitude,
-		StartDate:  e.StartDate.Format(dateLayout),
-		EndDate:    e.EndDate.Format(dateLayout),
-		WebsiteURL: e.WebsiteURL,
-		Domain:     e.Domain,
-		Status:     string(e.Status),
-		Tier:       e.Tier,
-		Year:       e.Year,
+		ID:           e.ID,
+		Name:         e.Name,
+		FullName:     e.FullName,
+		Summary:      e.Summary,
+		Note:         e.Note,
+		Slug:         e.Slug,
+		Country:      e.Country,
+		City:         e.City,
+		Latitude:     e.Latitude,
+		Longitude:    e.Longitude,
+		StartDate:    e.StartDate.Format(dateLayout),
+		EndDate:      e.EndDate.Format(dateLayout),
+		WebsiteURL:   e.WebsiteURL,
+		Topics:       toTopicResponses(e.Topics),
+		Status:       string(e.Status),
+		Tier:         e.Tier,
+		Year:         e.Year,
+		ImportedFrom: toSourceResponse(e.Source),
 		CreatedBy: userResponse{
 			ID:    e.CreatedBy.ID,
 			Name:  e.CreatedBy.Name,
@@ -385,4 +409,18 @@ func toEventListItemResponse(e model.Event) eventListItemResponse {
 		CreatedAt: e.CreatedAt.Format(time.RFC3339),
 		UpdatedAt: e.UpdatedAt.Format(time.RFC3339),
 	}
+}
+
+// sourceResponse is the imported marker and attribution of an Imported event.
+type sourceResponse struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// toSourceResponse returns nil for a Submission, so the JSON field is null.
+func toSourceResponse(s *model.Source) *sourceResponse {
+	if s == nil {
+		return nil
+	}
+	return &sourceResponse{Name: s.Name, URL: s.URL}
 }

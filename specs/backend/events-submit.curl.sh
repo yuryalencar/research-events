@@ -18,7 +18,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://models2026.example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"}
   }' | jq .
 
@@ -36,7 +36,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2027-05-10",
     "end_date": "2027-05-18",
     "website_url": "https://icse2027.example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "tier": "A*",
     "submitter": {"name": "John Doe", "email": "john@example.com"}
   }' | jq .
@@ -55,7 +55,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2027-05-10",
     "end_date": "2027-05-18",
     "website_url": "https://icse2027.example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "John Doe", "email": "john@example.com"},
     "deadlines": [
       {"type": "abstract", "description": "Research track abstract", "date": "2026-08-15", "is_optional": true},
@@ -77,7 +77,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2020-03-01",
     "end_date": "2020-03-05",
     "website_url": "https://pastconf.example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Carlos Souza", "email": "carlos@example.com"}
   }' | jq .
 
@@ -101,7 +101,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "not-an-email"}
   }' | jq .
 
@@ -119,7 +119,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "models2026.example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"}
   }' | jq .
 
@@ -137,18 +137,18 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "tier": "S",
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"}
   }' | jq .
 
-# 400 — domain not in allowed enum
-echo "==> 400 invalid domain"
+# 400 — topics contains an unknown slug
+echo "==> 400 unknown topic"
 curl -s -X POST "$BASE_URL/api/v1/events/submit" \
   -H "Content-Type: application/json" \
   -d '{
-    "name": "Invalid Domain Event",
-    "slug": "INVALIDDOMAIN2026",
+    "name": "Unknown Topic Event",
+    "slug": "UNKNOWNTOPIC2026",
     "country": "Brazil",
     "city": "Recife",
     "latitude": -8.0476,
@@ -156,7 +156,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://example.org",
-    "domain": "medicine",
+    "topics": ["medicine"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"}
   }' | jq .
 
@@ -174,7 +174,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"}
   }' | jq .
 
@@ -192,7 +192,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-25",
     "end_date": "2026-09-21",
     "website_url": "https://example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"}
   }' | jq .
 
@@ -210,7 +210,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"},
     "deadlines": [{"type": "paper", "date": "2026-08-22"}]
   }' | jq .
@@ -229,7 +229,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"},
     "deadlines": [{"type": "keynote", "description": "Keynote announcement", "date": "2026-08-22"}]
   }' | jq .
@@ -254,7 +254,7 @@ curl -s -X POST "$BASE_URL/api/v1/events/submit" \
     "start_date": "2026-09-21",
     "end_date": "2026-09-25",
     "website_url": "https://models2026.example.org",
-    "domain": "computer_science",
+    "topics": ["computer-science"],
     "submitter": {"name": "Ana Silva", "email": "ana@example.com"}
   }' | jq .
 

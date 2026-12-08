@@ -3,7 +3,7 @@ endpoint: PATCH /api/v1/admin/events/{id}/review
 description: >
   Lets an admin or moderator approve or reject an event submission, optionally
   editing any of the event's own fields in the same request (e.g. fixing a
-  typo'd name, correcting coordinates, or normalizing the domain/tier before
+  typo'd name, correcting coordinates, or normalizing the topics/tier before
   approving). Deadlines are NOT edited here — reviewers use the existing
   deadline endpoints (add / cancel / supersede) for that. An event can be
   re-reviewed any number of times regardless of its current status (e.g.
@@ -28,8 +28,11 @@ request:
       start_date: string (YYYY-MM-DD)
       end_date: string (YYYY-MM-DD)
       website_url: string
-      domain: string
+      topics: array of string (1 to 5 unique Topic slugs; replaces the whole set)
       tier: string
+      full_name: string  # max 300 characters; "" clears it
+      summary: string    # max 280 characters; "" clears it
+      note: string       # max 500 characters, plain text; "" clears it
 
 responses:
   200:
@@ -50,7 +53,7 @@ responses:
           "slug must contain only letters, digits, hyphens, and underscores",
           "latitude must be between -90 and 90", "end_date must not be before
           start_date", "website_url must be a valid http or https URL",
-          "domain %q is not a recognized domain", "tier %q is not a
+          "topics must contain between 1 and 5 items", "topic is not recognized", "tier %q is not a
           recognized tier") for any field present in the "event" object
   401:
     description: Unauthenticated
@@ -142,7 +145,7 @@ border_cases:
     start_date -> 400 VALIDATION_ERROR ("end_date must not be before
     start_date").
   - Any single invalid field in "event" (e.g. latitude=999, malformed
-    website_url, unrecognized domain/tier) -> 400 VALIDATION_ERROR with that
+    website_url, unrecognized topic/tier) -> 400 VALIDATION_ERROR with that
     field's exact submission-validation message.
   - Re-reviewing an already-approved event with action="reject" -> allowed,
     status flips to "rejected", new AuditLog row written.
@@ -175,6 +178,9 @@ definition_of_done:
   - Editing slug to collide with another pending/approved event ->
     409 SLUG_ALREADY_EXISTS; colliding with a rejected event's slug is
     allowed.
+  - Editing "event.topics" replaces the event's whole Topic set. The AuditLog diff gets a
+    "topics" key with before/after slug lists, written only when the set actually changed
+    (order-insensitive).
   - AuditLog diff records status before/after plus before/after for every
     changed "event" field.
   - last_updated_by_id is set to the reviewer on every successful review.

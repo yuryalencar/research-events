@@ -16,7 +16,7 @@ dashboard pages.
 
 ### Step 1 — Edit Event Details
 - Pre-filled editable form: name, country, city, start date, end date, website URL,
-  domain, tier
+  topics (choose 1 to 5, same picker as the submit form), tier
 - Leaflet `LocationPicker` pre-pinned at current lat/lng; dragging updates form state
 - Status badge (non-editable pill) shown above the form:
   Pending → yellow, Approved → green, Rejected → red
@@ -106,7 +106,7 @@ Mirrors the pattern of `SubmitSuccess` and `DeadlineManageSuccess`.
 - [ ] `ManageHeader` visible and sticky across all three wizard steps
 - [ ] Status badge shows correct colour for pending / approved / rejected
 - [ ] Status badge updates in place after successful approve/reject
-- [ ] Step 1: all fields editable (name, country, city, dates, website, domain, tier)
+- [ ] Step 1: all fields editable (name, country, city, dates, website, topics, tier)
 - [ ] Step 1: `LocationPicker` pre-pinned at current lat/lng; dragging updates form state
 - [ ] Step 1: "Next →" validates required fields before advancing
 - [ ] Step 2: "Approve" opens modal with optional note textarea

@@ -1,7 +1,8 @@
-import { useState, useCallback, useRef } from "react"
+import { useState, useCallback } from "react"
 
 import { submitEvent } from "@/lib/api/events"
 import { ApiError } from "@/lib/api/client"
+import { MAX_TOPICS, MAX_FULL_NAME_LENGTH, MAX_SUMMARY_LENGTH, MAX_NOTE_LENGTH } from "@/lib/constants"
 import type { DeadlineType, EventTier, SubmitEventResult } from "@/types/api"
 
 // --- Types ---
@@ -19,9 +20,12 @@ interface DeadlineFormRow {
 interface WizardFormData {
   submitterName: string
   submitterEmail: string
-  fullName: string
+  name: string // the Event's (short) name, sent as `name`
+  fullName: string // optional Full name, sent as `full_name`
+  summary: string // optional, max MAX_SUMMARY_LENGTH characters
+  note: string // optional, max MAX_NOTE_LENGTH characters
   slug: string
-  domain: string
+  topics: string[] // Topic slugs, 1 to MAX_TOPICS
   tier: EventTier | ""
   startDate: string
   endDate: string
@@ -56,9 +60,12 @@ interface UseSubmitWizardReturn {
 const initialFormData: WizardFormData = {
   submitterName: "",
   submitterEmail: "",
+  name: "",
   fullName: "",
+  summary: "",
+  note: "",
   slug: "",
-  domain: "computer_science",
+  topics: [],
   tier: "",
   startDate: "",
   endDate: "",
@@ -84,16 +91,27 @@ function computeErrors(data: WizardFormData): WizardErrors {
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.submitterEmail)) {
     errors.submitterEmail = "Enter a valid email address"
   }
-  if (!data.fullName.trim()) {
-    errors.fullName = "Full event name is required"
+  if (!data.name.trim()) {
+    errors.name = "Event name is required"
+  }
+  if ([...data.fullName.trim()].length > MAX_FULL_NAME_LENGTH) {
+    errors.fullName = `Full name must be at most ${MAX_FULL_NAME_LENGTH} characters`
+  }
+  if ([...data.summary.trim()].length > MAX_SUMMARY_LENGTH) {
+    errors.summary = `Summary must be at most ${MAX_SUMMARY_LENGTH} characters`
+  }
+  if ([...data.note.trim()].length > MAX_NOTE_LENGTH) {
+    errors.note = `Note must be at most ${MAX_NOTE_LENGTH} characters`
   }
   if (!data.slug.trim()) {
     errors.slug = "Slug is required"
   } else if (!/^[A-Za-z0-9_-]+$/.test(data.slug)) {
     errors.slug = "Slug can only contain letters, numbers, hyphens, and underscores"
   }
-  if (!data.domain) {
-    errors.domain = "Domain is required"
+  if (data.topics.length < 1) {
+    errors.topics = "Choose at least one Topic"
+  } else if (data.topics.length > MAX_TOPICS) {
+    errors.topics = `Choose at most ${MAX_TOPICS} Topics`
   }
   if (!data.startDate) {
     errors.startDate = "Start date is required"
@@ -127,10 +145,7 @@ function computeErrors(data: WizardFormData): WizardErrors {
 // useSubmitWizard manages the 3-step event submission wizard: step navigation,
 // form data, validation, and API submission.
 //
-// errors are stored in a useRef and mutated in place so that validateStep2()
-// results are immediately visible to callers without waiting for a React
-// re-render. A separate counter state (errorVersion) triggers re-renders so
-// that components observe the change on the next paint.
+// errors are plain state, replaced wholesale by every validation.
 function useSubmitWizard(): UseSubmitWizardReturn {
   const [step, setStep] = useState<WizardStep>(1)
   const [formData, setFormData] = useState<WizardFormData>(initialFormData)
@@ -138,18 +153,12 @@ function useSubmitWizard(): UseSubmitWizardReturn {
   const [submittedEvent, setSubmittedEvent] = useState<SubmitEventResult | null>(null)
   const [bannerError, setBannerError] = useState<string | null>(null)
 
-  // Errors live in a ref so that validateStep2() callers see the updated
-  // value immediately (same object reference — in-place mutation).
-  const errorsRef = useRef<WizardErrors>({})
-  const [, setErrorVersion] = useState(0)
+  // Errors are plain state: every validation replaces the whole object, so the
+  // component re-renders with the new errors and never reads a ref during render.
+  const [errors, setErrors] = useState<WizardErrors>({})
 
   const applyErrors = useCallback((newErrors: WizardErrors): void => {
-    const current = errorsRef.current
-    Object.keys(current).forEach(k => {
-      delete (current as Record<string, string>)[k]
-    })
-    Object.assign(current, newErrors)
-    setErrorVersion(v => v + 1)
+    setErrors({ ...newErrors })
   }, [])
 
   const goToStep = useCallback((s: WizardStep): void => {
@@ -210,7 +219,11 @@ function useSubmitWizard(): UseSubmitWizardReturn {
 
       // Omit tier from payload when empty — backend defaults it to "unranked".
       const payload = {
-        name: formData.fullName,
+        name: formData.name,
+        // Optional text fields are omitted when blank — the backend stores "".
+        ...(formData.fullName.trim() ? { full_name: formData.fullName.trim() } : {}),
+        ...(formData.summary.trim() ? { summary: formData.summary.trim() } : {}),
+        ...(formData.note.trim() ? { note: formData.note.trim() } : {}),
         slug: formData.slug,
         country: formData.country,
         city: formData.city,
@@ -219,7 +232,7 @@ function useSubmitWizard(): UseSubmitWizardReturn {
         start_date: formData.startDate,
         end_date: formData.endDate,
         website_url: formData.websiteUrl,
-        domain: formData.domain,
+        topics: formData.topics,
         ...(formData.tier ? { tier: formData.tier as EventTier } : {}),
         submitter: {
           name: formData.submitterName,
@@ -258,7 +271,7 @@ function useSubmitWizard(): UseSubmitWizardReturn {
   return {
     step,
     formData,
-    errors: errorsRef.current,
+    errors,
     isSubmitting,
     submittedEvent,
     bannerError,

@@ -6,6 +6,7 @@ package service_test
 // no I/O, no global state. Tests here need no mocks and no database: just input → output.
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -31,7 +32,7 @@ func validSubmitInput() service.SubmitEventInput {
 		StartDate:  time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC),
 		EndDate:    time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC),
 		WebsiteURL: "https://models2026.example.org",
-		Domain:     "computer_science",
+		Topics:     []string{"computer-science"},
 		Submitter: service.SubmitterInput{
 			Name:  "Ana Silva",
 			Email: "ana@example.com",
@@ -154,15 +155,37 @@ func TestValidateSubmitEventInput_InvalidWebsiteURL_ReturnsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "website_url")
 }
 
-func TestValidateSubmitEventInput_InvalidDomain_ReturnsError(t *testing.T) {
-	// Spec: events-submit.yaml border_case "domain not in the allowed enum → 400 VALIDATION_ERROR"
-	input := validSubmitInput()
-	input.Domain = "medicine"
+func TestValidateSubmitEventInput_Topics(t *testing.T) {
+	// Ticket #2: an Event has 1 to 5 unique, non-empty Topic slugs.
+	tests := []struct {
+		name    string
+		topics  []string
+		wantErr string // "" = valid
+	}{
+		{"one topic is valid", []string{"computer-science"}, ""},
+		{"several topics are valid", []string{"computer-science", "software-engineering"}, ""},
+		{"five topics are valid", []string{"a", "b", "c", "d", "e"}, ""},
+		{"nil topics are rejected", nil, "between 1 and 5"},
+		{"empty topics are rejected", []string{}, "between 1 and 5"},
+		{"six topics are rejected", []string{"a", "b", "c", "d", "e", "f"}, "between 1 and 5"},
+		{"blank slug is rejected", []string{"computer-science", ""}, "empty"},
+		{"duplicate slug is rejected", []string{"computer-science", "computer-science"}, "duplicates"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := validSubmitInput()
+			input.Topics = tt.topics
 
-	err := service.ValidateSubmitEventInput(input)
+			err := service.ValidateSubmitEventInput(input)
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "domain")
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
 }
 
 func TestValidateSubmitEventInput_MissingSubmitterName_ReturnsError(t *testing.T) {
@@ -327,7 +350,8 @@ func TestBuildEventFromInput_CopiesAllScalarFields(t *testing.T) {
 	assert.Equal(t, input.StartDate, event.StartDate)
 	assert.Equal(t, input.EndDate, event.EndDate)
 	assert.Equal(t, input.WebsiteURL, event.WebsiteURL)
-	assert.Equal(t, input.Domain, event.Domain)
+	require.Len(t, event.Topics, 1)
+	assert.Equal(t, "computer-science", event.Topics[0].Slug)
 }
 
 // --- BuildSubmitterFromInput ---
@@ -370,4 +394,56 @@ func TestBuildSubmission_SameInputTwice_ReturnsIdenticalResult(t *testing.T) {
 	assert.Equal(t, event1, event2)
 	assert.Equal(t, deadlines1, deadlines2)
 	assert.Equal(t, submitter1, submitter2)
+}
+
+// --- Full name, Summary and Note (issue #4) ---
+
+func TestValidateSubmitEventInput_FullNameSummaryNote_Optional(t *testing.T) {
+	// Issue #4: existing Events stay valid — all three fields are optional.
+	require.NoError(t, service.ValidateSubmitEventInput(validSubmitInput()))
+}
+
+func TestValidateSubmitEventInput_TextFieldLimits(t *testing.T) {
+	// Issue #4: Summary max 280 characters, Note max 500, Full name max 300.
+	cases := []struct {
+		name    string
+		mutate  func(*service.SubmitEventInput)
+		wantErr string
+	}{
+		{"summary at limit", func(i *service.SubmitEventInput) { i.Summary = strings.Repeat("a", 280) }, ""},
+		{"summary over limit", func(i *service.SubmitEventInput) { i.Summary = strings.Repeat("a", 281) }, "summary"},
+		{"summary counts characters not bytes", func(i *service.SubmitEventInput) { i.Summary = strings.Repeat("é", 280) }, ""},
+		{"note at limit", func(i *service.SubmitEventInput) { i.Note = strings.Repeat("a", 500) }, ""},
+		{"note over limit", func(i *service.SubmitEventInput) { i.Note = strings.Repeat("a", 501) }, "note"},
+		{"full name at limit", func(i *service.SubmitEventInput) { i.FullName = strings.Repeat("a", 300) }, ""},
+		{"full name over limit", func(i *service.SubmitEventInput) { i.FullName = strings.Repeat("a", 301) }, "full_name"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			input := validSubmitInput()
+			tc.mutate(&input)
+
+			err := service.ValidateSubmitEventInput(input)
+
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
+		})
+	}
+}
+
+func TestBuildEventFromInput_CopiesFullNameSummaryNote(t *testing.T) {
+	input := validSubmitInput()
+	input.FullName = "International Conference on Software Engineering"
+	input.Summary = "Flagship SE venue."
+	input.Note = "Abstract due January 15, all AoE"
+
+	event := service.BuildEventFromInput(input)
+
+	assert.Equal(t, "International Conference on Software Engineering", event.FullName)
+	assert.Equal(t, "Flagship SE venue.", event.Summary)
+	assert.Equal(t, "Abstract due January 15, all AoE", event.Note)
 }

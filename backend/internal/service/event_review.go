@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/yuryalencar/research-events/internal/model"
@@ -16,6 +17,9 @@ import (
 // unchanged" — only non-nil fields are applied by ApplyReview.
 type EventEditInput struct {
 	Name       *string
+	FullName   *string
+	Summary    *string
+	Note       *string
 	Slug       *string
 	Country    *string
 	City       *string
@@ -24,7 +28,7 @@ type EventEditInput struct {
 	StartDate  *time.Time
 	EndDate    *time.Time
 	WebsiteURL *string
-	Domain     *string
+	Topics     *[]string // when set, REPLACES the Event's whole Topic set
 	Tier       *string
 }
 
@@ -92,6 +96,9 @@ func ApplyReview(existing model.Event, input ReviewEventInput, reviewer model.Us
 func ValidateEditedEvent(event model.Event) error {
 	return validateEventFields(eventFieldsInput{
 		Name:       event.Name,
+		FullName:   event.FullName,
+		Summary:    event.Summary,
+		Note:       event.Note,
 		Slug:       event.Slug,
 		Country:    event.Country,
 		City:       event.City,
@@ -100,7 +107,7 @@ func ValidateEditedEvent(event model.Event) error {
 		StartDate:  event.StartDate,
 		EndDate:    event.EndDate,
 		WebsiteURL: event.WebsiteURL,
-		Domain:     event.Domain,
+		Topics:     topicSlugs(event.Topics),
 		Tier:       normalizeTier(event.Tier),
 	})
 }
@@ -134,6 +141,39 @@ func BuildReviewAuditLog(existing model.Event, updated model.Event, reviewer mod
 
 // --- Private functions ---
 
+// FP: pure function
+// sameSlugSet reports whether a and b hold the same slugs, ignoring order, so
+// re-sending the same Topics in a different order is not logged as a change.
+// Pure: it sorts copies, never the callers' slices, and always gives the same
+// answer for the same inputs.
+func sameSlugSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	sortedA := append([]string(nil), a...)
+	sortedB := append([]string(nil), b...)
+	sort.Strings(sortedA)
+	sort.Strings(sortedB)
+	for i := range sortedA {
+		if sortedA[i] != sortedB[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// FP: pure function
+// topicSlugs extracts the slug of each Topic into a new slice. Pure: it reads
+// only its argument and never modifies it, so callers can keep using the
+// original Topics afterwards.
+func topicSlugs(topics []model.Topic) []string {
+	slugs := make([]string, 0, len(topics))
+	for _, topic := range topics {
+		slugs = append(slugs, topic.Slug)
+	}
+	return slugs
+}
+
 // FP: immutability
 // applyEventEdits never mutates existing — it returns a brand new model.Event
 // with only the non-nil fields from edits overridden. Editing StartDate also
@@ -144,6 +184,15 @@ func applyEventEdits(existing model.Event, edits EventEditInput) model.Event {
 
 	if edits.Name != nil {
 		updated.Name = *edits.Name
+	}
+	if edits.FullName != nil {
+		updated.FullName = *edits.FullName
+	}
+	if edits.Summary != nil {
+		updated.Summary = *edits.Summary
+	}
+	if edits.Note != nil {
+		updated.Note = *edits.Note
 	}
 	if edits.Slug != nil {
 		updated.Slug = *edits.Slug
@@ -170,8 +219,8 @@ func applyEventEdits(existing model.Event, edits EventEditInput) model.Event {
 	if edits.WebsiteURL != nil {
 		updated.WebsiteURL = *edits.WebsiteURL
 	}
-	if edits.Domain != nil {
-		updated.Domain = *edits.Domain
+	if edits.Topics != nil {
+		updated.Topics = topicStubsFromSlugs(*edits.Topics)
 	}
 	if edits.Tier != nil {
 		updated.Tier = *edits.Tier
@@ -192,6 +241,15 @@ func buildReviewDiff(existing, updated model.Event) map[string]any {
 
 	if existing.Name != updated.Name {
 		diff["name"] = map[string]any{"before": existing.Name, "after": updated.Name}
+	}
+	if existing.FullName != updated.FullName {
+		diff["full_name"] = map[string]any{"before": existing.FullName, "after": updated.FullName}
+	}
+	if existing.Summary != updated.Summary {
+		diff["summary"] = map[string]any{"before": existing.Summary, "after": updated.Summary}
+	}
+	if existing.Note != updated.Note {
+		diff["note"] = map[string]any{"before": existing.Note, "after": updated.Note}
 	}
 	if existing.Slug != updated.Slug {
 		diff["slug"] = map[string]any{"before": existing.Slug, "after": updated.Slug}
@@ -224,8 +282,8 @@ func buildReviewDiff(existing, updated model.Event) map[string]any {
 	if existing.WebsiteURL != updated.WebsiteURL {
 		diff["website_url"] = map[string]any{"before": existing.WebsiteURL, "after": updated.WebsiteURL}
 	}
-	if existing.Domain != updated.Domain {
-		diff["domain"] = map[string]any{"before": existing.Domain, "after": updated.Domain}
+	if !sameSlugSet(topicSlugs(existing.Topics), topicSlugs(updated.Topics)) {
+		diff["topics"] = map[string]any{"before": topicSlugs(existing.Topics), "after": topicSlugs(updated.Topics)}
 	}
 	if existing.Tier != updated.Tier {
 		diff["tier"] = map[string]any{"before": existing.Tier, "after": updated.Tier}

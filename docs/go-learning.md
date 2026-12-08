@@ -293,7 +293,7 @@ signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
 sig := <-quit
 ```
 
-When Fly.io restarts the app or you press Ctrl+C, the OS sends SIGTERM or SIGINT.
+When Render restarts the app or you press Ctrl+C, the OS sends SIGTERM or SIGINT.
 `<-quit` unblocks, we log the signal, and the graceful shutdown begins.
 
 ### Buffered vs unbuffered channels

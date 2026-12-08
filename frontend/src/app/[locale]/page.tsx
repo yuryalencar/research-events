@@ -47,7 +47,7 @@ export default function Page(): JSX.Element {
   const { activeFilters } = filters
   const hasNonDefaultFilters =
     activeFilters.year !== currentYear ||
-    activeFilters.domain !== undefined ||
+    activeFilters.topic !== undefined ||
     activeFilters.tier !== undefined ||
     activeFilters.country !== undefined ||
     activeFilters.firstDeadlineMonth !== undefined
@@ -102,22 +102,20 @@ export default function Page(): JSX.Element {
   // first result. The ref skips the initial page-load fetch so the globe only
   // moves when the user explicitly presses Apply.
   const [focusPoint, setFocusPoint] = useState<{ lat: number; lng: number } | null>(null)
-  const isFirstLoad = useRef(true)
-  useEffect(() => {
-    // Close the cluster drawer as soon as a new filter fetch begins so stale
-    // cluster content is never shown after the event list changes.
-    if (isLoading) {
-      setClusterEvents(null)
-      return
-    }
-    if (isFirstLoad.current) {
-      isFirstLoad.current = false
-      return
-    }
-    if (events.length > 0) {
+  const [seenEvents, setSeenEvents] = useState<typeof events | null>(null)
+  // Close the cluster drawer as soon as a new filter fetch begins so stale cluster
+  // content is never shown after the event list changes. Done during render (React's
+  // "adjust state when a value changes" pattern), not in an effect.
+  if (isLoading && clusterEvents !== null) setClusterEvents(null)
+
+  // Done during render ("adjust state when a value changes"), not in an effect: the
+  // first settled list (the page-load fetch) is only remembered, later ones move the globe.
+  if (!isLoading && events !== seenEvents) {
+    setSeenEvents(events)
+    if (seenEvents !== null && events.length > 0) {
       setFocusPoint({ lat: events[0].latitude, lng: events[0].longitude })
     }
-  }, [events, isLoading])
+  }
 
   return (
     <main className="space-bg relative h-screen w-full">

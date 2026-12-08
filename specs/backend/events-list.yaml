@@ -2,7 +2,7 @@ endpoint: GET /api/v1/events
 
 description: >
   Public endpoint that lists research events for the globe and list views.
-  Supports filtering by year, domain, country, status, and a map viewport
+  Supports filtering by year, topic, country, status, and a map viewport
   bounding box, plus pagination. Returns full event detail (including active
   deadlines and contributor attribution) so the frontend can render globe
   pins and event cards without a second request.
@@ -12,7 +12,10 @@ request:
     year: integer (optional, default = current year)
       # Default applies whenever ?year is omitted, independent of other filters
       # (e.g. ?status=pending alone still defaults to the current year).
-    domain: string (optional, enum: ["computer_science"])
+    topic: string (optional, a Topic slug, e.g. "computer-science")
+      # Matches events that have this Topic among any of their Topics (an event
+      # with several Topics appears once). An unknown slug is not an error: it
+      # matches nothing, so the response is 200 with data: [].
     country: string (optional)
       # Case-insensitive exact match (e.g. "brazil" matches "Brazil").
     status: string (optional, enum: ["pending", "approved", "rejected"], default "approved")
@@ -50,9 +53,12 @@ responses:
           start_date: string
           end_date: string
           website_url: string
-          domain: string
+          topics: array of { id: number, slug: string, name: string }
           status: "pending" | "approved" | "rejected"
           tier: "A*" | "A" | "B" | "C" | "unranked"
+          full_name: string   # "" when not provided
+          summary: string     # "" when not provided
+          note: string        # "" when not provided
           year: number
           created_by:
             id: number
@@ -87,7 +93,7 @@ responses:
 rules:
   - All events are visible (any status) — filtering controls what's shown, not authorization.
   - Default filters when not provided: status=approved, year=current year.
-  - All filters combine with AND (year AND domain AND country AND status AND tier AND
+  - All filters combine with AND (year AND topic AND country AND status AND tier AND
     first_deadline_month AND bbox).
   - Results sorted by start_date ascending (soonest upcoming first).
   - bbox filters on latitude/longitude columns (indexed per architecture rules).
@@ -117,7 +123,8 @@ border_cases:
   - No events match filters → 200 with data: [] and meta.total: 0 (not an error).
   - ?year=abc (non-numeric) → 400 VALIDATION_ERROR.
   - ?status=foo (not in enum) → 400 VALIDATION_ERROR.
-  - ?domain=foo (not in enum) → 400 VALIDATION_ERROR.
+  - ?topic=unknown-slug → 200 with data: [] and meta.total: 0 (not an error).
+  - Event with several Topics matched by ?topic → returned once, meta.total counts it once.
   - ?bbox=1,2,3 (wrong number of values) → 400 VALIDATION_ERROR.
   - ?bbox with minLng >= maxLng or minLat >= maxLat → 400 VALIDATION_ERROR.
   - ?bbox with a value out of range (e.g. lat=95) → 400 VALIDATION_ERROR.
@@ -137,14 +144,14 @@ border_cases:
     included (exact match only, not substring).
   - 31st request in the same minute from one IP (burst 30 exhausted) → 429
     RATE_LIMIT_EXCEEDED.
-  - Combination of bbox + year + domain + country + status + tier + first_deadline_month
+  - Combination of bbox + year + topic + country + status + tier + first_deadline_month
     all together → all applied with AND.
 
 definition_of_done:
   - No filters → returns approved events for the current year, sorted by start_date ascending.
   - ?status=pending alone → pending events for the current year.
   - ?year=2025 alone → approved events for 2025.
-  - ?domain=computer_science, ?country=brazil (any case) filter correctly and combine with other filters via AND.
+  - ?topic=computer-science, ?country=brazil (any case) filter correctly and combine with other filters via AND.
   - ?bbox=minLng,minLat,maxLng,maxLat returns only events within the viewport.
   - Pagination: ?page=2&page_size=10 returns the correct slice; meta.total reflects the full filtered count.
   - ?pagination=off returns all matching rows in one response with meta.page=1.

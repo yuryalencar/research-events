@@ -1,11 +1,12 @@
 "use client"
 
 import type { JSX } from "react"
-import { useState, useEffect } from "react"
+import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useTranslations, useLocale } from "next-intl"
 
 import { useDeadlineManage } from "@/hooks/useDeadlineManage"
+import { useStoredEvent } from "@/hooks/useStoredEvent"
 import { DeadlineCard } from "@/components/events/deadlines/DeadlineCard"
 import { AddDeadlineCard } from "@/components/events/deadlines/AddDeadlineCard"
 import { DeadlineManageSuccess } from "@/components/events/deadlines/DeadlineManageSuccess"
@@ -182,24 +183,13 @@ function DeadlineManagePage(): JSX.Element {
   const t = useTranslations("deadlines.manage")
   const router = useRouter()
   const locale = useLocale()
-  const [event, setEvent] = useState<EventListItem | null>(null)
-  const [loaded, setLoaded] = useState(false)
+  const { event, status } = useStoredEvent(SESSION_KEY)
 
   useEffect(() => {
-    const raw = sessionStorage.getItem(SESSION_KEY)
-    if (!raw) {
-      router.replace(`/${locale}`)
-      return
-    }
-    try {
-      setEvent(JSON.parse(raw) as EventListItem)
-    } catch {
-      router.replace(`/${locale}`)
-    }
-    setLoaded(true)
-  }, [router, locale])
+    if (status === "missing") router.replace(`/${locale}`)
+  }, [status, router, locale])
 
-  if (!loaded || !event) {
+  if (!event) {
     return (
       <main className="flex min-h-screen items-center justify-center">
         <p className="text-sm text-muted-foreground">{t("loading")}</p>

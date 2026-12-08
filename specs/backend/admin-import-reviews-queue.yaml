@@ -1,0 +1,35 @@
+endpoint: /api/v1/admin/import-reviews/*   # ticket #16
+
+description: >
+  The admin queue for imports. Every route is admin only: anonymous gets 401,
+  moderators and contributors get 403. Every state change writes an audit entry.
+
+routes:
+  GET  /api/v1/admin/import-reviews:
+    data: open duplicate / url_change reviews, each with event, related_event,
+          source_key and source_record_key (the Source record it came from)
+  GET  /api/v1/admin/import-reviews/held:
+    data: held records (not Events) with source_key and reasons [{code, text}]
+  GET  /api/v1/admin/import-reviews/conflicts:
+    data: open conflicts {id, field, base_value, current_value, upstream_value, event, source_key, source_record_key}
+  GET  /api/v1/admin/import-reviews/missing:
+    data: imported Events missing upstream (ticket #15)
+  POST /api/v1/admin/import-reviews/{id}/approve-match:
+    effect: same conference under a new URL; the pending copy is rejected (audit "rejected")
+    404: IMPORT_REVIEW_NOT_FOUND
+  POST /api/v1/admin/import-reviews/{id}/decline-match:
+    effect: different conference; the pending Event is approved (audit "approved"), review closed
+    404: IMPORT_REVIEW_NOT_FOUND
+  POST /api/v1/admin/import-reviews/conflicts/{id}/resolve:
+    body: { choice: "current" | "upstream" }
+    effect: >
+      "upstream" writes the upstream value to the Event; either way the sync baseline for
+      the field becomes the upstream value so the decision sticks, the conflict closes and
+      an audit entry ("updated", with a diff when a value changed) is written.
+    400: invalid choice, or "upstream" for a deadlines conflict (no single value to apply)
+    404: IMPORT_CONFLICT_NOT_FOUND
+
+notes: >
+  Approving or rejecting a held (pending) imported Event reuses
+  PATCH /api/v1/admin/events/{id}/review (admin-review spec); the backend closes the
+  import review when the Event leaves "pending".

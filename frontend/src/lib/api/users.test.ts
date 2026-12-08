@@ -1,22 +1,14 @@
 import { describe, it, expect, vi } from "vitest"
 
 import { apiPrivateRequest } from "./client"
-import { updatePassword } from "./users"
-import type { UpdatePasswordInput } from "./users"
+import { updatePassword, validateSession } from "./users"
 
-vi.mock("./client", () => ({
-  apiPrivateRequest: vi.fn(),
-}))
+vi.mock("./client", () => ({ apiPrivateRequest: vi.fn() }))
 
 describe("updatePassword", () => {
-  it("patches /api/v1/users/me/password via apiPrivateRequest with the three fields", async () => {
+  it("patches /api/v1/users/me/password with the input", async () => {
     vi.mocked(apiPrivateRequest).mockResolvedValue(undefined)
-
-    const input: UpdatePasswordInput = {
-      current_password: "OldPass@1",
-      new_password: "NewPass@2",
-      new_password_confirmation: "NewPass@2",
-    }
+    const input = { current_password: "a", new_password: "b", new_password_confirmation: "b" }
 
     await updatePassword(input)
 
@@ -24,5 +16,15 @@ describe("updatePassword", () => {
       method: "PATCH",
       body: JSON.stringify(input),
     })
+  })
+})
+
+describe("validateSession", () => {
+  it("gets /api/v1/users/me and returns the session user", async () => {
+    const user = { id: 1, name: "Ada", email: "ada@example.org", role: "admin" }
+    vi.mocked(apiPrivateRequest).mockResolvedValue(user)
+
+    expect(await validateSession()).toEqual(user)
+    expect(apiPrivateRequest).toHaveBeenCalledWith("/api/v1/users/me")
   })
 })

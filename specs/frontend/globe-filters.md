@@ -2,7 +2,7 @@
 
 ## Description
 A collapsible floating filter panel anchored to the top-left of the globe
-homepage. Lets users narrow the globe pins by year, domain, tier, country,
+homepage. Lets users narrow the globe pins by year, topic, tier, country,
 and first deadline month. All filters combine with AND on the backend.
 `status` is always fixed to `approved` — never exposed as a filter.
 
@@ -19,10 +19,10 @@ and first deadline month. All filters combine with AND on the backend.
    displayed between them. Min year: 2000. Max year: current year + 5.
    **Year is mandatory** — every API call always includes a specific year.
    There is no "All years" option and year cannot be cleared or unset.
-2. **Domain** — single-select dropdown. Options: "All domains" (no filter) +
-   all registered domains (currently: `computer_science`). Extensible — new
-   domains added to the backend enum appear here without frontend code
-   changes, driven by the `DOMAINS` constant.
+2. **Topic** — single-select dropdown. Options: "All topics" (no filter) +
+   every Topic returned by `GET /api/v1/topics` (loaded by `useTopics`). New
+   Topics appear without frontend code changes. Selecting a Topic sends
+   `?topic=<slug>`; an event matches when the Topic is any of its Topics.
 3. **Tier** — single-select chip row. Options: "All" (no filter) + `A*`, `A`,
    `B`, `C`, `Unranked`. Only one chip is active at a time (matches backend
    single-value `tier` param).
@@ -67,8 +67,7 @@ and first deadline month. All filters combine with AND on the backend.
   disabled (not hidden) at the bounds.
 - Country list is a hardcoded constant (`COUNTRIES` in `src/lib/countries.ts`)
   — approximately 195 entries using standard English country names.
-- Domain list is a hardcoded constant (`DOMAINS`) — must stay in sync with
-  `allowedDomains` in the backend service.
+- The Topic list is not hardcoded — it comes from the backend (`useTopics`).
 - Tier list is a hardcoded constant (`TIERS`): `["A*", "A", "B", "C",
   "unranked"]`.
 - All user-facing strings go through next-intl (en, pt, es, de).
@@ -97,7 +96,7 @@ and first deadline month. All filters combine with AND on the backend.
   (current year + 5).
 - Country dropdown with no selection sends no `country` param to API.
 - `first_deadline_month` with no selection sends no param.
-- Domain "All domains" selected sends no `domain` param.
+- Topic "All topics" selected sends no `topic` param.
 - Tier "All" sends no `tier` param.
 - `isDirty` is true when applied filters differ from defaults — year ≠
   current year OR any optional filter is set.
@@ -111,7 +110,7 @@ and first deadline month. All filters combine with AND on the backend.
 - [ ] Toggle button collapses/expands the panel on both breakpoints
 - [ ] Year prev/next arrows change draft year; disabled at bounds (2000 / current+5)
 - [ ] Year is always present in every API call — never omitted
-- [ ] Domain single-select dropdown, "All domains" = no filter sent
+- [ ] Topic single-select dropdown, "All topics" = no filter sent
 - [ ] Tier single-select chip row, "All" = no filter sent
 - [ ] Country searchable dropdown (≈195 countries), no selection = no filter sent
 - [ ] First deadline month dropdown (All + Jan–Dec), no selection = no filter sent

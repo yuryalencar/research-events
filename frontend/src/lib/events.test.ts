@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest"
 import {
   getTierBadgeLabel,
   shouldShowUpdatedBy,
+  isImportedEvent,
   getPinColor,
   isEventPast,
   formatDateRange,
@@ -16,6 +17,9 @@ import type { EventListItem } from "@/types/api"
 const baseEvent: EventListItem = {
   id: 1,
   name: "ICSE 2026",
+  full_name: "",
+  summary: "",
+  note: "",
   slug: "icse-2026",
   country: "Brazil",
   city: "Sao Paulo",
@@ -24,12 +28,13 @@ const baseEvent: EventListItem = {
   start_date: "2026-05-01",
   end_date: "2026-05-05",
   website_url: "https://icse2026.example.com",
-  domain: "software_engineering",
+  topics: [{ id: 1, slug: "computer-science", name: "Computer Science" }],
   status: "approved",
   tier: "A*",
   year: 2026,
   created_by: { id: 1, name: "Alice", email: "alice@example.com" },
   last_updated_by: { id: 1, name: "Alice", email: "alice@example.com" },
+  imported_from: null,
   deadlines: [],
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
@@ -149,5 +154,20 @@ describe("getPinColor", () => {
 
   it("returns the selected color for a past event that is currently selected", () => {
     expect(getPinColor(1, "2026-01-01", 1, now)).toBe(PIN_COLOR_SELECTED)
+  })
+})
+
+describe("isImportedEvent", () => {
+  it("is false for a public submission", () => {
+    expect(isImportedEvent({ ...baseEvent, imported_from: null })).toBe(false)
+  })
+
+  it("is true, and narrows imported_from, for an imported event", () => {
+    const event: EventListItem = { ...baseEvent, imported_from: { name: "se-deadlines", url: "https://se-deadlines.github.io/" } }
+
+    expect(isImportedEvent(event)).toBe(true)
+    if (isImportedEvent(event)) {
+      expect(event.imported_from.name).toBe("se-deadlines")
+    }
   })
 })

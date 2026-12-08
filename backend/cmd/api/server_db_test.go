@@ -98,7 +98,7 @@ func TestBuildHandler_DBSpanDoesNotLeakRawQueryParameters(t *testing.T) {
 		"start_date":  "2027-09-21",
 		"end_date":    "2027-09-25",
 		"website_url": "https://example.com",
-		"domain":      "computer_science",
+		"topics":      []string{"computer-science"},
 		"submitter": map[string]string{
 			"name":  "PII Test Submitter",
 			"email": secretEmail,

@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl"
 import { PencilIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { getTierBadgeLabel, shouldShowUpdatedBy, formatDateRange } from "@/lib/events"
+import { getTierBadgeLabel, isImportedEvent, shouldShowUpdatedBy, formatDateRange } from "@/lib/events"
 import type { EventListItem } from "@/types/api"
 
 // --- Types & Props ---
@@ -27,14 +27,27 @@ function EventDetailContent({ event, onManageDeadlines }: EventDetailContentProp
   const tierLabel = getTierBadgeLabel(event.tier)
   const showUpdatedBy = shouldShowUpdatedBy(event)
 
-  // domain is an extensible string enum (see CLAUDE.md) — fall back to the
-  // raw value if a translation for it hasn't been added yet.
-  const domainKey = `domains.${event.domain}`
-  const domainLabel = t.has(domainKey) ? t(domainKey) : event.domain
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
       <dl className="flex flex-col gap-3 text-sm">
+        {event.full_name !== "" && (
+          <div>
+            <dt className="text-muted-foreground">{t("fullName")}</dt>
+            <dd>{event.full_name}</dd>
+          </div>
+        )}
+        {event.summary !== "" && (
+          <div>
+            <dt className="text-muted-foreground">{t("summary")}</dt>
+            <dd className="whitespace-pre-line">{event.summary}</dd>
+          </div>
+        )}
+        {event.note !== "" && (
+          <div>
+            <dt className="text-muted-foreground">{t("note")}</dt>
+            <dd className="whitespace-pre-line">{event.note}</dd>
+          </div>
+        )}
         {tierLabel !== null && (
           <div>
             <dt className="text-muted-foreground">{t("tier")}</dt>
@@ -67,8 +80,14 @@ function EventDetailContent({ event, onManageDeadlines }: EventDetailContentProp
           </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">{t("domain")}</dt>
-          <dd>{domainLabel}</dd>
+          <dt className="text-muted-foreground">{t("topics")}</dt>
+          <dd className="flex flex-wrap gap-1">
+            {event.topics.map((topic) => (
+              <Badge key={topic.id} variant="secondary">
+                {topic.name}
+              </Badge>
+            ))}
+          </dd>
         </div>
       </dl>
 
@@ -92,6 +111,19 @@ function EventDetailContent({ event, onManageDeadlines }: EventDetailContentProp
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>{t("addedBy", { name: event.created_by.name })}</p>
         {showUpdatedBy && <p>{t("updatedBy", { name: event.last_updated_by.name })}</p>}
+        {isImportedEvent(event) && (
+          <p className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline">{t("imported")}</Badge>
+            <a
+              href={event.imported_from.url}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2"
+            >
+              {t("dataFrom", { name: event.imported_from.name })}
+            </a>
+          </p>
+        )}
       </div>
     </div>
   )

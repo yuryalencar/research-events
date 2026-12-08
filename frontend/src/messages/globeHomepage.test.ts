@@ -21,15 +21,20 @@ const EXPECTED_HOME_KEYS = [
 
 const EXPECTED_EVENT_DETAIL_KEYS = [
   "detailsDescription",
+  "fullName",
+  "summary",
+  "note",
   "tier",
   "dates",
   "location",
   "website",
-  "domain",
+  "topics",
   "deadlinesTitle",
   "noUpcomingDeadlines",
   "manageDeadlinesLabel",
   "addedBy",
+  "imported",
+  "dataFrom",
   "updatedBy",
   "optional",
   "deadlineTypes.abstract",
@@ -37,7 +42,6 @@ const EXPECTED_EVENT_DETAIL_KEYS = [
   "deadlineTypes.notification",
   "deadlineTypes.camera_ready",
   "deadlineTypes.other",
-  "domains.computer_science",
 ].sort()
 
 // flattenKeys turns a nested messages object into dot-notation leaf keys,

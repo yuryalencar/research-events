@@ -30,7 +30,7 @@ submit '{
   "start_date": "2026-04-13",
   "end_date": "2026-04-19",
   "website_url": "https://conf.researchr.org/home/icse-2026",
-  "domain": "computer_science",
+  "topics": ["computer-science"],
   "tier": "A*",
   "submitter": {"name": "Your Name", "email": "your-email@domain.com"}
 }' | jq .
@@ -46,7 +46,7 @@ submit '{
   "start_date": "2026-12-08",
   "end_date": "2026-12-14",
   "website_url": "https://neurips.cc/",
-  "domain": "computer_science",
+  "topics": ["computer-science"],
   "tier": "A*",
   "submitter": {"name": "Your Name", "email": "your-email@domain.com"}
 }' | jq .
@@ -62,7 +62,7 @@ submit '{
   "start_date": "2026-07-06",
   "end_date": "2026-07-10",
   "website_url": "https://2026.ecoop.org/",
-  "domain": "computer_science",
+  "topics": ["computer-science"],
   "tier": "A",
   "submitter": {"name": "Your Name", "email": "your-email@domain.com"}
 }' | jq .
@@ -78,7 +78,7 @@ submit '{
   "start_date": "2026-06-20",
   "end_date": "2026-06-25",
   "website_url": "https://pldi26.sigplan.org/",
-  "domain": "computer_science",
+  "topics": ["computer-science"],
   "tier": "A*",
   "submitter": {"name": "Your Name", "email": "your-email@domain.com"}
 }' | jq .
@@ -94,7 +94,7 @@ submit '{
   "start_date": "2026-09-14",
   "end_date": "2026-09-17",
   "website_url": "https://afrise.example.org/2026",
-  "domain": "computer_science",
+  "topics": ["computer-science"],
   "tier": "B",
   "submitter": {"name": "Your Name", "email": "your-email@domain.com"}
 }' | jq .
@@ -110,7 +110,7 @@ submit '{
   "start_date": "2026-11-30",
   "end_date": "2026-12-03",
   "website_url": "https://ozchi.org/2026",
-  "domain": "computer_science",
+  "topics": ["computer-science"],
   "tier": "B",
   "submitter": {"name": "Your Name", "email": "your-email@domain.com"}
 }' | jq .
@@ -126,7 +126,7 @@ submit '{
   "start_date": "2026-07-13",
   "end_date": "2026-07-17",
   "website_url": "https://icalp2026.eu/",
-  "domain": "computer_science",
+  "topics": ["computer-science"],
   "tier": "A",
   "submitter": {"name": "Your Name", "email": "your-email@domain.com"}
 }' | jq .
@@ -142,7 +142,7 @@ submit '{
   "start_date": "2026-10-05",
   "end_date": "2026-10-06",
   "website_url": "https://tgcss.example.org/2026",
-  "domain": "computer_science",
+  "topics": ["computer-science"],
   "submitter": {"name": "Your Name", "email": "your-email@domain.com"}
 }' | jq .
 

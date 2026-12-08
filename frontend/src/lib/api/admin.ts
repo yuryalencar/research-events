@@ -11,6 +11,14 @@ import type {
   ChangeUserRoleResult,
   ResetUserPasswordInput,
   ResetUserPasswordResult,
+  Topic,
+  ConflictChoice,
+  HeldRecord,
+  ImportConflict,
+  ImportReview,
+  ImportRunDetail,
+  ImportRunSummary,
+  MissingEvent,
 } from "@/types/api"
 
 // --- Public API ---
@@ -74,6 +82,105 @@ async function resetUserPassword(id: number, input: ResetUserPasswordInput): Pro
   })
 }
 
+// listAdminTopics fetches every Topic, retired ones included. Admin only.
+async function listAdminTopics(): Promise<Topic[]> {
+  return apiPrivateRequest<Topic[]>("/api/v1/admin/topics")
+}
+
+// createTopic adds a Topic; the backend derives its slug from the name. Admin only.
+async function createTopic(name: string): Promise<Topic> {
+  return apiPrivateRequest<Topic>("/api/v1/admin/topics", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  })
+}
+
+// renameTopic changes a Topic's name; its slug never changes. Admin only.
+async function renameTopic(id: number, name: string): Promise<Topic> {
+  return apiPrivateRequest<Topic>(`/api/v1/admin/topics/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  })
+}
+
+// retireTopic keeps a Topic on its existing Events but stops it being chosen
+// for new ones. Admin only.
+async function retireTopic(id: number): Promise<Topic> {
+  return apiPrivateRequest<Topic>(`/api/v1/admin/topics/${id}/retire`, { method: "POST" })
+}
+
+// listImportReviews fetches the imported Events waiting on an admin because they
+// may duplicate another Event. Admin/moderator only.
+async function listImportReviews(): Promise<ImportReview[]> {
+  return apiPrivateRequest<ImportReview[]>("/api/v1/admin/import-reviews")
+}
+
+// listMissingImportEvents fetches imported Events whose upstream row disappeared.
+// They stay visible; this is the admin's list to look at them. Admin/moderator only.
+async function listMissingImportEvents(): Promise<MissingEvent[]> {
+  return apiPrivateRequest<MissingEvent[]>("/api/v1/admin/import-reviews/missing")
+}
+
+// approveImportMatch confirms that a pending imported Event is an existing Event
+// under a new upstream URL (url_change reviews only). Admin/moderator only.
+async function approveImportMatch(id: number): Promise<void> {
+  await apiPrivateRequest<null>(`/api/v1/admin/import-reviews/${id}/approve-match`, { method: "POST" })
+}
+
+// declineImportMatch says the pending imported Event is a different conference:
+// it is published and the review closes. Admin only.
+async function declineImportMatch(id: number): Promise<void> {
+  await apiPrivateRequest<null>(`/api/v1/admin/import-reviews/${id}/decline-match`, { method: "POST" })
+}
+
+// listHeldImportRecords fetches upstream rows held back, with the reason each was held. Admin only.
+async function listHeldImportRecords(): Promise<HeldRecord[]> {
+  return apiPrivateRequest<HeldRecord[]>("/api/v1/admin/import-reviews/held")
+}
+
+// listImportConflicts fetches fields changed upstream and by a human. Admin only.
+async function listImportConflicts(): Promise<ImportConflict[]> {
+  return apiPrivateRequest<ImportConflict[]>("/api/v1/admin/import-reviews/conflicts")
+}
+
+// resolveImportConflict settles a conflict by keeping the current value or taking the upstream one. Admin only.
+async function resolveImportConflict(id: number, choice: ConflictChoice): Promise<void> {
+  await apiPrivateRequest<null>(`/api/v1/admin/import-reviews/conflicts/${id}/resolve`, {
+    method: "POST",
+    body: JSON.stringify({ choice }),
+  })
+}
+
+// listImportRuns fetches the most recent import runs, newest first. Admin only.
+async function listImportRuns(): Promise<ImportRunSummary[]> {
+  return apiPrivateRequest<ImportRunSummary[]>("/api/v1/admin/import-runs")
+}
+
+// getImportRun fetches one run with its stored report. Admin only.
+async function getImportRun(id: number): Promise<ImportRunDetail> {
+  return apiPrivateRequest<ImportRunDetail>(`/api/v1/admin/import-runs/${id}`)
+}
+
 // --- Export ---
 
-export { reviewEvent, unlockUser, listAdminUsers, registerAdminUser, changeUserRole, resetUserPassword }
+export {
+  reviewEvent,
+  unlockUser,
+  listAdminUsers,
+  registerAdminUser,
+  changeUserRole,
+  resetUserPassword,
+  listAdminTopics,
+  createTopic,
+  renameTopic,
+  retireTopic,
+  listImportReviews,
+  listMissingImportEvents,
+  approveImportMatch,
+  declineImportMatch,
+  listHeldImportRecords,
+  listImportConflicts,
+  resolveImportConflict,
+  listImportRuns,
+  getImportRun,
+}

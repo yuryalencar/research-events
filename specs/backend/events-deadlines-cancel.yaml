@@ -37,7 +37,7 @@ responses:
         start_date: string
         end_date: string
         website_url: string
-        domain: string
+        topics: array of { id: number, slug: string, name: string }
         tier: "A*" | "A" | "B" | "C" | "unranked"
         status: "approved"
         year: number
