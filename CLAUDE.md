@@ -20,7 +20,7 @@ A collaborative, open-source platform that aggregates research conferences and e
 | ORM | GORM v2 + Goose (migrations) |
 | Database | PostgreSQL 16 |
 | Auth | JWT (stateless) — admin/moderator only, stored in HTTP-only cookies |
-| Deploy | Vercel (frontend) + Fly.io (backend) + managed Postgres |
+| Deploy | Vercel (frontend) + Render (backend) + Neon (managed Postgres) |
 | Monitoring | Sentry (error tracking + performance) — frontend and backend |
 | Tracing | OpenTelemetry SDK for Go → exports traces to Sentry |
 | Health check | Custom `GET /health` endpoint (built in Go — learning exercise) |
@@ -831,8 +831,8 @@ This project has two explicit learning tracks running in parallel. Claude must s
 
 ## Deployment Notes
 
-- **Frontend (Vercel):** Set `NEXT_PUBLIC_API_URL` env var pointing to Fly.io backend
-- **Backend (Fly.io):** Uses `fly secrets` for `DATABASE_URL`, `JWT_SECRET`
+- **Frontend (Vercel):** Set `NEXT_PUBLIC_API_URL` env var pointing to the Render backend
+- **Backend (Render):** `DATABASE_URL`, `JWT_SECRET` are set as environment variables in the Render dashboard
 - **Migrations:** Run `make migrate-up` as part of the deploy pipeline before the new binary starts
 
 
