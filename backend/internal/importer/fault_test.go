@@ -136,7 +136,22 @@ func upstreamFirst() string {
 		conf("GONE", "https://example.org/gone", aprilDates, rioPlace, "2025-07-18 23:59") +
 		conf("GHOST", "https://example.org/ghost", aprilDates, rioPlace, "2025-07-18 23:59") +
 		conf("OLD", "https://example.org/old1", aprilDates, rioPlace, "2025-07-18 23:59") +
-		conf("HELD", "https://example.org/held", aprilDates, "Atlantis, Nowhere", "2025-07-18 23:59")
+		conf("HELD", "https://example.org/held", aprilDates, "Atlantis, Nowhere", "2025-07-18 23:59") +
+		deadlineCases("2025-07-18 23:59", "2025-08-18 23:59", true)
+}
+
+// deadlineCases are three Events whose deadlines change in the second run in the three
+// unambiguous ways: one is added, one is swapped for another (superseded), one is dropped.
+// first=true renders the first run, false the second and third.
+func deadlineCases(d1, d2 string, first bool) string {
+	if first {
+		return conf("ADDS", "https://example.org/adds", aprilDates, rioPlace, d1) +
+			conf("SWAPS", "https://example.org/swaps", aprilDates, rioPlace, d1) +
+			conf("DROPS", "https://example.org/drops", aprilDates, rioPlace, d1, d2)
+	}
+	return conf("ADDS", "https://example.org/adds", aprilDates, rioPlace, d1, d2) +
+		conf("SWAPS", "https://example.org/swaps", aprilDates, rioPlace, d2) +
+		conf("DROPS", "https://example.org/drops", aprilDates, rioPlace, d1)
 }
 
 // upstreamSecond changes ICSE (dates, place and deadlines, while an admin also edited
@@ -147,7 +162,8 @@ func upstreamSecond() string {
 		conf("GHOST", "https://example.org/ghost", aprilDates, rioPlace, "2025-07-18 23:59") +
 		conf("OLD", "https://example.org/old2", aprilDates, rioPlace, "2025-07-18 23:59") +
 		conf("HELD", "https://example.org/held", aprilDates, "Atlantis, Nowhere", "2025-07-18 23:59") +
-		conf("ASE", "https://example.org/ase?edition=2026", aprilDates, lisbonPlace, "2025-07-18 23:59")
+		conf("ASE", "https://example.org/ase?edition=2026", aprilDates, lisbonPlace, "2025-07-18 23:59") +
+		deadlineCases("2025-07-18 23:59", "2025-08-18 23:59", false)
 }
 
 // upstreamThird brings FSE back (a missing record reappears), keeps GONE absent
@@ -157,7 +173,8 @@ func upstreamThird() string {
 		conf("FSE", "https://example.org/fse", aprilDates, rioPlace, "2025-07-18 23:59") +
 		conf("GHOST", "https://example.org/ghost", aprilDates, rioPlace, "2025-07-18 23:59") +
 		conf("OLD", "https://example.org/old2", aprilDates, rioPlace, "2025-07-18 23:59") +
-		conf("HELD", "https://example.org/held", aprilDates, "Atlantis, Nowhere", "2025-07-18 23:59")
+		conf("HELD", "https://example.org/held", aprilDates, "Atlantis, Nowhere", "2025-07-18 23:59") +
+		deadlineCases("2025-07-18 23:59", "2025-08-18 23:59", false)
 }
 
 // --- The sweeps ---
