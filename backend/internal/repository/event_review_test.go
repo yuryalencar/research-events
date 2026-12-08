@@ -371,3 +371,31 @@ func TestEventRepository_Submit_WithoutFullNameSummaryNote_StoresEmptyStrings(t 
 	assert.Empty(t, got.Summary)
 	assert.Empty(t, got.Note)
 }
+
+func TestEventRepository_Review_ClosesTheOpenImportReviewOfADecidedEvent(t *testing.T) {
+	// An imported duplicate waits pending; the admin's decision (approve or reject) resolves its review.
+	for _, status := range []model.EventStatus{model.EventStatusApproved, model.EventStatusRejected} {
+		t.Run(string(status), func(t *testing.T) {
+			tx, rollback := beginTx(t)
+			defer rollback()
+			repo := repository.NewEventRepository(tx)
+			event := newApprovedEvent(t, tx, "MODELS2026", "ana@example.com")
+			other := newApprovedEvent(t, tx, "MODELS2026b", "bob@example.com")
+			reviewer := newReviewer(t, tx, "admin@example.com")
+			require.NoError(t, tx.Exec(`INSERT INTO import_reviews (source_id, event_id, related_event_id, kind)
+				SELECT id, ?, ?, 'duplicate' FROM sources WHERE key = 'se-deadlines'`, event.ID, other.ID).Error)
+
+			updated := event
+			updated.Status = status
+			updated.LastUpdatedByID = reviewer.ID
+			_, err := repo.Review(context.Background(), updated, model.AuditLog{
+				EntityType: model.AuditEntityEvent, EntityID: event.ID, Action: model.AuditActionApproved, ChangedByID: reviewer.ID,
+			})
+
+			require.NoError(t, err)
+			var open int64
+			require.NoError(t, tx.Raw(`SELECT COUNT(*) FROM import_reviews WHERE event_id = ? AND resolved_at IS NULL`, event.ID).Scan(&open).Error)
+			assert.Zero(t, open)
+		})
+	}
+}

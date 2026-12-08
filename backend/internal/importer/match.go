@@ -58,13 +58,16 @@ func payloadChecksum(rec Record) string {
 // suspicion is an existing Event an upstream record might be the same conference as.
 // It is only ever reported: the record gets its own pending Event and an admin decides.
 type suspicion struct {
-	Kind  string // reviewDuplicate or reviewURLChange
+	Kind  ReviewKind
 	Event model.Event
 }
 
+// ReviewKind says what an import review is about.
+type ReviewKind string
+
 const (
-	reviewDuplicate = "duplicate"  // looks like a manual Submission
-	reviewURLChange = "url_change" // looks like this Source's own Event under another website
+	reviewDuplicate ReviewKind = "duplicate"  // looks like a manual Submission or another Source's Event
+	reviewURLChange ReviewKind = "url_change" // looks like this Source's own Event under another website
 )
 
 // describe names the other record so an admin can find it.
@@ -77,7 +80,7 @@ func (s suspicion) reason() string {
 	if s.Kind == reviewURLChange {
 		return "same name and year as an Event imported under another website (possible URL change): " + s.describe()
 	}
-	return "likely duplicate of a manually submitted Event: " + s.describe()
+	return "likely duplicate of an Event not imported from this Source: " + s.describe()
 }
 
 // findMatch looks for the Event an upstream record was already imported as, within
@@ -90,7 +93,7 @@ func (s suspicion) reason() string {
 // Nothing else is ever a match. Without one, the record is a new Event, and findMatch
 // reports what it might be a duplicate of, for an admin to decide:
 //   - url_change: the same name and year from this Source under another website;
-//   - duplicate: a live manual Submission of the same year with the same name or website.
+//   - duplicate: a live Event of the same year that is not from this Source with the same name or website.
 //
 // Removed (rejected or soft-deleted) Events still match, so an admin's decision
 // survives re-runs.
@@ -127,7 +130,7 @@ func findMatch(ctx context.Context, db *gorm.DB, src sourceRow, rec Record) (fou
 
 	var manual []model.Event
 	err = db.WithContext(ctx).
-		Where("source_id IS NULL AND year = ? AND status <> ?", rec.Year, model.EventStatusRejected).
+		Where("(source_id IS NULL OR source_id <> ?) AND year = ? AND status <> ?", src.ID, rec.Year, model.EventStatusRejected).
 		Order("id").Find(&manual).Error // soft-deleted rows are excluded by GORM
 	if err != nil {
 		return nil, nil, err

@@ -13,6 +13,7 @@ import (
 	"github.com/yuryalencar/research-events/internal/config"
 	"github.com/yuryalencar/research-events/internal/handler"
 	"github.com/yuryalencar/research-events/internal/health"
+	"github.com/yuryalencar/research-events/internal/importer"
 	"github.com/yuryalencar/research-events/internal/middleware"
 	"github.com/yuryalencar/research-events/internal/repository"
 )
@@ -45,6 +46,7 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	userHandler := handler.NewUserHandler(userRepo, logger)
 	topicHandler := handler.NewTopicHandler(topicRepo, logger)
 	adminTopicHandler := handler.NewAdminTopicHandler(topicRepo, logger)
+	adminImportReviewHandler := handler.NewAdminImportReviewHandler(importer.NewReviewStore(db), logger)
 
 	// --- Middleware ---
 	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret, userRepo)
@@ -182,6 +184,13 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	mux.Handle("POST /api/v1/admin/topics", adminOnly(adminTopicHandler.Create))
 	mux.Handle("PATCH /api/v1/admin/topics/{id}", adminOnly(adminTopicHandler.Rename))
 	mux.Handle("POST /api/v1/admin/topics/{id}/retire", adminOnly(adminTopicHandler.Retire))
+
+	// Imported Events waiting on an admin (possible duplicates, URL changes).
+	adminOrModerator := func(h http.HandlerFunc) http.Handler {
+		return authMiddleware.RequireAuth(middleware.RequireRole("admin", "moderator")(h))
+	}
+	mux.Handle("GET /api/v1/admin/import-reviews", adminOrModerator(adminImportReviewHandler.List))
+	mux.Handle("POST /api/v1/admin/import-reviews/{id}/approve-match", adminOrModerator(adminImportReviewHandler.ApproveMatch))
 
 	// Admin/moderator endpoint — RequireAuth then RequireRole("admin", "moderator").
 	mux.Handle("PATCH /api/v1/admin/events/{id}/review",

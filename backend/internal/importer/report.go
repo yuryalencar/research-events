@@ -32,7 +32,7 @@ type RecordReport struct {
 	// matched by key or website. It is only reported, never merged.
 	PossibleMatch string `json:"possible_match,omitempty"`
 	// MatchKind says what the possible match is: "duplicate" or "url_change".
-	MatchKind string `json:"match_kind,omitempty"`
+	MatchKind ReviewKind `json:"match_kind,omitempty"`
 
 	// Fields an update changed, and fields left in conflict (updated/conflict outcomes).
 	UpdatedFields  []string `json:"updated_fields,omitempty"`

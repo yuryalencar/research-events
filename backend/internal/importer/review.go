@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -75,4 +76,65 @@ func ApproveMatch(ctx context.Context, db *gorm.DB, reviewID, adminID uint) erro
 		}
 		return resolveReviews(ctx, tx, rv.EventID, &adminID)
 	})
+}
+
+// OpenReview is an unresolved review with both Events identified, for an admin to read.
+type OpenReview struct {
+	ID        uint          `json:"id"`
+	Kind      ReviewKind    `json:"kind"`
+	Reason    string        `json:"reason"`
+	Event     ReviewedEvent `json:"event"`
+	Related   ReviewedEvent `json:"related_event"`
+	CreatedAt time.Time     `json:"created_at"`
+}
+
+// ReviewedEvent is the part of an Event an admin needs to compare two records.
+type ReviewedEvent struct {
+	ID         uint   `json:"id"`
+	Name       string `json:"name"`
+	Year       int    `json:"year"`
+	WebsiteURL string `json:"website_url"`
+	Status     string `json:"status"`
+}
+
+// ReviewStore is what the admin endpoints use: it lists open reviews and approves
+// URL-change matches against the database.
+type ReviewStore struct{ db *gorm.DB }
+
+func NewReviewStore(db *gorm.DB) *ReviewStore { return &ReviewStore{db: db} }
+
+// ListOpen returns unresolved reviews, oldest first.
+func (s *ReviewStore) ListOpen(ctx context.Context) ([]OpenReview, error) {
+	var rows []struct {
+		ID                       uint
+		Kind                     ReviewKind
+		Reason                   string
+		CreatedAt                time.Time
+		EID, RID                 uint
+		EName, RName, EURL, RURL string
+		EYear, RYear             int
+		EStatus, RStatus         string
+	}
+	err := s.db.WithContext(ctx).Raw(`SELECT r.id, r.kind, r.reason, r.created_at,
+			e.id AS e_id, e.name AS e_name, e.year AS e_year, e.website_url AS e_url, e.status AS e_status,
+			o.id AS r_id, o.name AS r_name, o.year AS r_year, o.website_url AS r_url, o.status AS r_status
+		FROM import_reviews r
+		JOIN events e ON e.id = r.event_id
+		JOIN events o ON o.id = r.related_event_id
+		WHERE r.resolved_at IS NULL ORDER BY r.id`).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]OpenReview, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, OpenReview{ID: r.ID, Kind: r.Kind, Reason: r.Reason, CreatedAt: r.CreatedAt,
+			Event:   ReviewedEvent{r.EID, r.EName, r.EYear, r.EURL, r.EStatus},
+			Related: ReviewedEvent{r.RID, r.RName, r.RYear, r.RURL, r.RStatus}})
+	}
+	return out, nil
+}
+
+// ApproveMatch is the method form of the package function, for injection.
+func (s *ReviewStore) ApproveMatch(ctx context.Context, reviewID, adminID uint) error {
+	return ApproveMatch(ctx, s.db, reviewID, adminID)
 }

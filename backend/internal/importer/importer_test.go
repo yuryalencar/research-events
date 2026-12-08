@@ -1929,6 +1929,19 @@ func TestRun_Apply_ManualEventsThatAreNotLikelyDuplicatesDoNotHoldTheRecord(t *t
 	}
 }
 
+func TestRun_Apply_LikelyDuplicateOfAnotherSourcesEventIsHeldToo(t *testing.T) {
+	tx := beginTx(t)
+	other := insertManual(t, tx, "ICSE", 2026, "https://other.example.org/icse", "approved")
+	require.NoError(t, tx.Exec(`INSERT INTO sources (key, name) VALUES ('wikicfp', 'WikiCFP')`).Error)
+	require.NoError(t, tx.Exec(`UPDATE events SET source_id = (SELECT id FROM sources WHERE key = 'wikicfp') WHERE id = ?`, other).Error)
+
+	report, err := runApply(t, tx, newFixtureRepo(t, cleanConference), rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Duplicates)
+	assert.Equal(t, 0, report.Created)
+}
+
 // urlChanged is cleanConference after upstream moved the website.
 func urlChanged() string {
 	return strings.Replace(cleanConference, "https://conf.researchr.org/home/icse-2026", "https://icse2026.example.org", 1)
@@ -1945,7 +1958,7 @@ func TestRun_Apply_ChangedUpstreamURLIsNotAutoMatchedAndWaitsForAdminApproval(t 
 	require.NoError(t, err)
 	assert.Equal(t, 0, report.Created)
 	assert.Equal(t, 1, report.Duplicates)
-	assert.Equal(t, "url_change", report.Records[0].MatchKind)
+	assert.Equal(t, importer.ReviewKind("url_change"), report.Records[0].MatchKind)
 	assert.Contains(t, report.Records[0].PossibleMatch, fmt.Sprintf("#%d", old))
 	rows := loadEvents(t, tx, "ICSE")
 	require.Len(t, rows, 2)

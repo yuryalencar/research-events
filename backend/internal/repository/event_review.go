@@ -41,6 +41,14 @@ func (r *eventRepository) Review(ctx context.Context, updated model.Event, audit
 		if err := tx.Model(&updated).Association("Topics").Replace(topics); err != nil {
 			return err
 		}
+		// An admin decided the Event, so any open import review of it is decided too.
+		if updated.Status != model.EventStatusPending {
+			err := tx.Exec(`UPDATE import_reviews SET resolved_at = NOW(), resolved_by_id = ?, updated_at = NOW()
+				WHERE event_id = ? AND resolved_at IS NULL`, auditLog.ChangedByID, updated.ID).Error
+			if err != nil {
+				return err
+			}
+		}
 		return tx.Create(&auditLog).Error
 	})
 	if err != nil {
