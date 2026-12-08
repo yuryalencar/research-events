@@ -70,14 +70,14 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 			if err := recordProvenance(ctx, tx, run, found.ID, c, nil); err != nil {
 				return err
 			}
-			if isRemoved(*found) {
-				return resolveReviews(ctx, tx, found.ID, nil) // an admin's rejection or removal is final: nothing is synced
-			}
-			if found.Status != model.EventStatusPending {
-				// An admin approved it, so any open review of it is decided.
+			if found.Status != model.EventStatusPending || isRemoved(*found) {
+				// An admin approved, rejected or removed it: any open review is decided.
 				if err := resolveReviews(ctx, tx, found.ID, nil); err != nil {
 					return err
 				}
+			}
+			if isRemoved(*found) {
+				return nil // an admin's rejection or removal is final: nothing is synced
 			}
 			plan, err := planFor(ctx, tx, *found, src.SystemUserID, c)
 			if err != nil {
@@ -132,16 +132,17 @@ func importEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 			Action:      model.AuditActionCreated,
 			ChangedByID: src.SystemUserID,
 		}
+		var reviewReason string
 		if suspect != nil {
-			reason := suspect.reason()
-			created.Reason = &reason
+			reviewReason = suspect.reason()
+			created.Reason = &reviewReason
 		}
 		if err := tx.Create(&created).Error; err != nil {
 			return err
 		}
 		if suspect != nil {
 			if err := tx.Exec(`INSERT INTO import_reviews (source_id, event_id, related_event_id, run_id, kind, reason)
-				VALUES (?, ?, ?, ?, ?, ?)`, src.ID, event.ID, suspect.Event.ID, run.runID, suspect.Kind, suspect.reason()).Error; err != nil {
+				VALUES (?, ?, ?, ?, ?, ?)`, src.ID, event.ID, suspect.Event.ID, run.runID, suspect.Kind, reviewReason).Error; err != nil {
 				return err
 			}
 		}
