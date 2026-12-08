@@ -76,7 +76,7 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 	}
 	for _, res := range results {
 		if res.Record != nil {
-			run.seen.keys[res.Record.SourceKey] = true
+			run.seen.markKey(res.Record.SourceKey)
 		}
 		rec, cand, err := classify(ctx, geo, res)
 		if err != nil {
@@ -94,9 +94,8 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 		}
 		report.add(rec)
 	}
-	if len(results) == 0 || report.Failed > 0 {
-		// An empty upstream is more likely a broken file than a Source that dropped everything,
-		// and a row that failed to parse has no key, so we cannot tell it from a vanished one.
+	if !canTrustAbsence(*report) {
+		report.MissingCheckSkipped = "missing-upstream check skipped: the source had no records or some rows failed to parse"
 		return nil
 	}
 	return syncMissing(ctx, db, run, report)
@@ -254,7 +253,7 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		}
 	}
 	if existing != nil {
-		run.seen.events[existing.ID] = true
+		run.seen.markEvent(existing.ID)
 	}
 	switch {
 	case ctx.Err() != nil:

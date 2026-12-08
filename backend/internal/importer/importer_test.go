@@ -2219,5 +2219,6 @@ func TestRun_Apply_AMalformedRowStopsMissingDetectionBecauseItsKeyIsUnknown(t *t
 	require.NoError(t, err)
 	require.Equal(t, 1, report.Failed, "the malformed row is reported")
 	assert.Equal(t, 0, report.Missing)
+	assert.NotEmpty(t, report.MissingCheckSkipped, "the report says the check did not run")
 	assert.Equal(t, "active", provenanceState(t, tx, "FSE"))
 }

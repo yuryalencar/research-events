@@ -80,8 +80,11 @@ type Report struct {
 	// flagged by earlier runs); they stay visible and are listed in MissingRecords.
 	Missing        int             `json:"missing"`
 	MissingRecords []MissingRecord `json:"missing_records,omitempty"`
-	Geocoder       GeocodeStats    `json:"geocoder"`
-	Records        []RecordReport  `json:"records"`
+	// MissingCheckSkipped explains why absence was not checked, so "0 missing" is never
+	// mistaken for "checked and none".
+	MissingCheckSkipped string         `json:"missing_check_skipped,omitempty"`
+	Geocoder            GeocodeStats   `json:"geocoder"`
+	Records             []RecordReport `json:"records"`
 }
 
 func (r *Report) add(rec RecordReport) {
@@ -137,6 +140,9 @@ func (r Report) Text() string {
 			parts = append(parts, fmt.Sprintf("%s=%d", code, r.HeldByReason[code]))
 		}
 		fmt.Fprintf(&b, "held by reason: %s\n", strings.Join(parts, " "))
+	}
+	if r.MissingCheckSkipped != "" {
+		fmt.Fprintf(&b, "%s\n", r.MissingCheckSkipped)
 	}
 	if r.Missing > 0 {
 		fmt.Fprintf(&b, "missing upstream (Events stay visible, please review): %d\n", r.Missing)
