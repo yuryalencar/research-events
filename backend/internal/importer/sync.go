@@ -2,9 +2,7 @@ package importer
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -199,14 +197,16 @@ func planSync(base, current, upstream fieldValues) syncPlan {
 
 // planFor loads the stored baseline of an Event and plans the merge. It writes nothing.
 func planFor(ctx context.Context, db *gorm.DB, e model.Event, owner uint, c candidate) (syncPlan, error) {
-	var raw []byte
-	err := db.WithContext(ctx).Raw(`SELECT synced FROM import_records WHERE event_id = ?`, e.ID).Row().Scan(&raw)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	// Scan into a struct rather than .Row().Scan(): a failed query then comes back as
+	// an ordinary error, and an Event without a provenance row simply has no baseline.
+	var stored struct{ Synced []byte }
+	err := db.WithContext(ctx).Raw(`SELECT synced FROM import_records WHERE event_id = ?`, e.ID).Scan(&stored).Error
+	if err != nil {
 		return syncPlan{}, fmt.Errorf("load sync baseline: %w", err)
 	}
 	var base fieldValues
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &base); err != nil {
+	if len(stored.Synced) > 0 {
+		if err := json.Unmarshal(stored.Synced, &base); err != nil {
 			return syncPlan{}, fmt.Errorf("decode sync baseline: %w", err)
 		}
 	}
