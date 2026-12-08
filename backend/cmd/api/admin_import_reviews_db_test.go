@@ -23,6 +23,8 @@ func TestBuildHandler_ImportReviews_AnonymousGets401AndNonAdminGets403(t *testin
 		{http.MethodGet, "/api/v1/admin/import-reviews", ""},
 		{http.MethodGet, "/api/v1/admin/import-reviews/missing", ""},
 		{http.MethodGet, "/api/v1/admin/import-reviews/held", ""},
+		{http.MethodGet, "/api/v1/admin/import-runs", ""},
+		{http.MethodGet, "/api/v1/admin/import-runs/1", ""},
 		{http.MethodGet, "/api/v1/admin/import-reviews/conflicts", ""},
 		{http.MethodPost, "/api/v1/admin/import-reviews/1/approve-match", ""},
 		{http.MethodPost, "/api/v1/admin/import-reviews/1/decline-match", ""},
@@ -48,4 +50,13 @@ func TestBuildHandler_ImportReviews_AdminReachesTheQueue(t *testing.T) {
 	}
 	missing := topicsRequest(t, tx, admin, http.MethodPost, "/api/v1/admin/import-reviews/conflicts/999999/resolve", `{"choice":"current"}`)
 	assert.Equal(t, http.StatusNotFound, missing.Code)
+}
+
+func TestBuildHandler_ImportRuns_AdminReadsTheListAndANotFoundRun(t *testing.T) {
+	tx, rollback := beginTx(t)
+	defer rollback()
+	admin := loginAs(t, tx, model.UserRoleAdmin, "admin-runs@example.com")
+
+	assert.Equal(t, http.StatusOK, topicsRequest(t, tx, admin, http.MethodGet, "/api/v1/admin/import-runs", "").Code)
+	assert.Equal(t, http.StatusNotFound, topicsRequest(t, tx, admin, http.MethodGet, "/api/v1/admin/import-runs/999999", "").Code)
 }

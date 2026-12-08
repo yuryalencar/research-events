@@ -47,6 +47,7 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 	topicHandler := handler.NewTopicHandler(topicRepo, logger)
 	adminTopicHandler := handler.NewAdminTopicHandler(topicRepo, logger)
 	adminImportReviewHandler := handler.NewAdminImportReviewHandler(importer.NewReviewStore(db), logger)
+	adminImportRunHandler := handler.NewAdminImportRunHandler(importer.NewRunStore(db), logger)
 
 	// --- Middleware ---
 	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret, userRepo)
@@ -187,6 +188,8 @@ func BuildHandler(cfg config.Config, db *gorm.DB, registry *health.Registry, log
 
 	// Import review queue — admin only (moderators get 403): possible duplicates,
 	// URL changes, held records, conflicts and Events missing upstream.
+	mux.Handle("GET /api/v1/admin/import-runs", adminOnly(adminImportRunHandler.List))
+	mux.Handle("GET /api/v1/admin/import-runs/{id}", adminOnly(adminImportRunHandler.Get))
 	mux.Handle("GET /api/v1/admin/import-reviews", adminOnly(adminImportReviewHandler.List))
 	mux.Handle("GET /api/v1/admin/import-reviews/missing", adminOnly(adminImportReviewHandler.ListMissing))
 	mux.Handle("GET /api/v1/admin/import-reviews/held", adminOnly(adminImportReviewHandler.ListHeld))
