@@ -1106,3 +1106,176 @@ func TestRun_Apply_RerunDoesNotDuplicateDeadlines(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, loadDeadlines(t, tx, "ICSE"), 1)
 }
+
+// --- Held records (#10) ---
+
+type heldRow struct {
+	Name       string
+	Year       int
+	WebsiteURL string
+	Reasons    string
+}
+
+func loadHeld(t *testing.T, tx *gorm.DB) []heldRow {
+	t.Helper()
+	var rows []heldRow
+	require.NoError(t, tx.Raw(`SELECT name, year, website_url, reasons::text AS reasons FROM import_held_records ORDER BY name`).Scan(&rows).Error)
+	return rows
+}
+
+func TestRun_Apply_StagesHeldRecordWithItsReasonAndPublishesNothing(t *testing.T) {
+	// Acceptance: each failing check yields a staged record with the specific reason; nothing invented is published.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, conference("ICSE", "April 12-18, 2027", "Rio de Janeiro, Brazil"))
+	events := count(t, tx, "events")
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.HeldForReview)
+	assert.Equal(t, events, count(t, tx, "events"))
+	held := loadHeld(t, tx)
+	require.Len(t, held, 1)
+	assert.Equal(t, "ICSE", held[0].Name)
+	assert.Equal(t, 2026, held[0].Year)
+	assert.Contains(t, held[0].Reasons, "year mismatch")
+	assert.Contains(t, held[0].Reasons, "date")
+}
+
+func TestRun_DryRun_StagesNothing(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, conference("ICSE", "TBD", "Rio de Janeiro, Brazil"))
+	before := count(t, tx, "import_held_records")
+
+	_, err := runDry(t, tx, repo, rio, importer.DefaultLimits())
+
+	require.NoError(t, err)
+	assert.Equal(t, before, count(t, tx, "import_held_records"))
+}
+
+func TestRun_Apply_RerunUpdatesTheStagedRecordInsteadOfDuplicatingIt(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, conference("ICSE", "TBD", "Rio de Janeiro, Brazil"))
+
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	_, err = runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Len(t, loadHeld(t, tx), 1)
+}
+
+func TestRun_Apply_ReportCountsHeldRecordsByReason(t *testing.T) {
+	// Acceptance: the report counts held records by reason.
+	tx := beginTx(t)
+	repo := newFixtureRepo(t,
+		conference("A", "TBD", "Rio de Janeiro, Brazil")+
+			conference("B", "April 12-18, 2027", "Rio de Janeiro, Brazil")+
+			conference("C", "April 12-18, 2026", "Rio de Janeiro")+
+			conference("D", "April 12-18, 2026", "Online")+
+			withDeadlines(`[]`))
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 5, report.HeldForReview)
+	assert.Equal(t, 2, report.HeldByReason["date"])
+	assert.Equal(t, 1, report.HeldByReason["location"])
+	assert.Equal(t, 1, report.HeldByReason["online_only"])
+	assert.Equal(t, 1, report.HeldByReason["deadline"])
+	assert.Contains(t, report.Text(), "online_only")
+}
+
+func TestRun_ReportsJournalsAndWorkshopsAsOutOfScopeAndStagesThemNowhere(t *testing.T) {
+	// Acceptance: journal and workshop rows are not imported and appear in the report as out of scope.
+	tx := beginTx(t)
+	workshop := "\n- name: WS1\n  year: 2026\n  link: https://example.org/ws\n  tags: [WS]\n"
+	repo := newFixtureRepo(t, cleanConference+journalRow+workshop)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, report.OutOfScope)
+	assert.Equal(t, 1, report.Created)
+	assert.Empty(t, loadEvents(t, tx, "TOSEM"))
+	assert.Empty(t, loadEvents(t, tx, "WS1"))
+	assert.Empty(t, loadHeld(t, tx))
+	assert.Contains(t, report.Text(), "out_of_scope=2")
+}
+
+func TestRun_Apply_OnlineOnlyConferenceStaysStagedAndOffTheGlobe(t *testing.T) {
+	// Acceptance: online-only conferences never reach the globe.
+	for _, place := range []string{"Online", "Virtual", "online only", "Virtual (Zoom)"} {
+		t.Run(place, func(t *testing.T) {
+			tx := beginTx(t)
+			repo := newFixtureRepo(t, withPlace(place))
+
+			report, err := runApply(t, tx, repo, rio)
+
+			require.NoError(t, err)
+			assert.Equal(t, 0, report.Created)
+			assert.Equal(t, 1, report.HeldByReason["online_only"])
+			assert.Empty(t, loadEvents(t, tx, "ICSE"))
+			require.Len(t, loadHeld(t, tx), 1)
+		})
+	}
+}
+
+func TestRun_Apply_HybridConferenceUsesItsPhysicalVenue(t *testing.T) {
+	// Acceptance: hybrid ones use their physical venue.
+	for _, place := range []string{
+		"Rio de Janeiro, Brazil (hybrid)",
+		"Hybrid: Rio de Janeiro, Brazil",
+		"Rio de Janeiro, Brazil / Online",
+		"Online and Rio de Janeiro, Brazil",
+		"Rio de Janeiro, Brazil (and online)",
+	} {
+		t.Run(place, func(t *testing.T) {
+			tx := beginTx(t)
+			repo := newFixtureRepo(t, withPlace(place))
+
+			report, err := runApply(t, tx, repo, rio)
+
+			require.NoError(t, err)
+			assert.Equal(t, 1, report.Created)
+			events := loadEvents(t, tx, "ICSE")
+			require.Len(t, events, 1)
+			assert.Equal(t, "Rio de Janeiro", events[0].City)
+			assert.Equal(t, "Brazil", events[0].Country)
+		})
+	}
+}
+
+func TestRun_Apply_HoldsInvalidWebsiteWithReasonCode(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, strings.Replace(cleanConference, "https://conf.researchr.org/home/icse-2026", "not a url", 1))
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.HeldByReason["website"])
+	assert.Empty(t, loadEvents(t, tx, "ICSE"))
+}
+
+func TestRun_Apply_StagedRecordIsMarkedResolvedOnceItBecomesClean(t *testing.T) {
+	tx := beginTx(t)
+	repo := newFixtureRepo(t, strings.Replace(cleanConference, "April 12-18, 2026", "TBD", 1))
+	_, err := runApply(t, tx, repo, rio)
+	require.NoError(t, err)
+	require.Len(t, loadHeld(t, tx), 1)
+	writeFile(t, filepath.Join(repo, "_data", "conferences.yml"), cleanConference)
+	commitAll(t, repo)
+
+	report, err := runApply(t, tx, repo, rio)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Created)
+	var open int64
+	require.NoError(t, tx.Table("import_held_records").Where("resolved_at IS NULL").Count(&open).Error)
+	assert.Zero(t, open)
+}
+
+// withPlace is the clean conference with only its place replaced.
+func withPlace(place string) string {
+	return strings.Replace(cleanConference, "place: Rio de Janeiro, Brazil", fmt.Sprintf("place: %q", place), 1)
+}

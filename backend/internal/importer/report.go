@@ -2,6 +2,7 @@ package importer
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -21,6 +22,11 @@ type RecordReport struct {
 	Name    string  `json:"name"`
 	Outcome Outcome `json:"outcome"`
 	Reason  string  `json:"reason,omitempty"`
+	// ReasonCodes are the stable categories behind Reason (held records only).
+	ReasonCodes []string `json:"reason_codes,omitempty"`
+	OutOfScope  bool     `json:"out_of_scope,omitempty"`
+
+	reasons []heldReason // code + text pairs, stored with a staged record
 
 	// Parsed values, shown so an admin can check them before anything is applied.
 	StartDate  string   `json:"start_date,omitempty"`
@@ -36,20 +42,25 @@ type RecordReport struct {
 
 // Report is the result of a run: human-readable via Text, machine-readable via JSON.
 type Report struct {
-	RunID         uint           `json:"run_id"`
-	Source        string         `json:"source"`
-	Commit        string         `json:"commit"`
-	Mode          Mode           `json:"mode"`
-	StartedAt     time.Time      `json:"started_at"`
-	FinishedAt    time.Time      `json:"finished_at"`
-	Discovered    int            `json:"discovered"`
-	Created       int            `json:"created"`
-	Unchanged     int            `json:"unchanged"`
-	HeldForReview int            `json:"held_for_review"`
-	Skipped       int            `json:"skipped"`
-	Failed        int            `json:"failed"`
-	Geocoder      GeocodeStats   `json:"geocoder"`
-	Records       []RecordReport `json:"records"`
+	RunID         uint      `json:"run_id"`
+	Source        string    `json:"source"`
+	Commit        string    `json:"commit"`
+	Mode          Mode      `json:"mode"`
+	StartedAt     time.Time `json:"started_at"`
+	FinishedAt    time.Time `json:"finished_at"`
+	Discovered    int       `json:"discovered"`
+	Created       int       `json:"created"`
+	Unchanged     int       `json:"unchanged"`
+	HeldForReview int       `json:"held_for_review"`
+	Skipped       int       `json:"skipped"`
+	// OutOfScope counts journals and workshops; they are also part of Skipped.
+	OutOfScope int `json:"out_of_scope"`
+	// HeldByReason counts held records per reason code. A record held for
+	// several reasons is counted under each, so the sum can exceed HeldForReview.
+	HeldByReason map[string]int `json:"held_by_reason"`
+	Failed       int            `json:"failed"`
+	Geocoder     GeocodeStats   `json:"geocoder"`
+	Records      []RecordReport `json:"records"`
 }
 
 func (r *Report) add(rec RecordReport) {
@@ -61,8 +72,17 @@ func (r *Report) add(rec RecordReport) {
 		r.Unchanged++
 	case OutcomeHeld:
 		r.HeldForReview++
+		if r.HeldByReason == nil {
+			r.HeldByReason = map[string]int{}
+		}
+		for _, code := range rec.ReasonCodes {
+			r.HeldByReason[code]++
+		}
 	case OutcomeSkipped:
 		r.Skipped++
+		if rec.OutOfScope {
+			r.OutOfScope++
+		}
 	case OutcomeFailed:
 		r.Failed++
 	}
@@ -72,8 +92,20 @@ func (r *Report) add(rec RecordReport) {
 func (r Report) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Import run #%d (%s, %s) @ commit %s\n", r.RunID, r.Source, r.Mode, r.Commit)
-	fmt.Fprintf(&b, "discovered=%d created=%d unchanged=%d held_for_review=%d skipped=%d failed=%d\n",
-		r.Discovered, r.Created, r.Unchanged, r.HeldForReview, r.Skipped, r.Failed)
+	fmt.Fprintf(&b, "discovered=%d created=%d unchanged=%d held_for_review=%d skipped=%d out_of_scope=%d failed=%d\n",
+		r.Discovered, r.Created, r.Unchanged, r.HeldForReview, r.Skipped, r.OutOfScope, r.Failed)
+	if len(r.HeldByReason) > 0 {
+		codes := make([]string, 0, len(r.HeldByReason))
+		for code := range r.HeldByReason {
+			codes = append(codes, code)
+		}
+		sort.Strings(codes)
+		parts := make([]string, 0, len(codes))
+		for _, code := range codes {
+			parts = append(parts, fmt.Sprintf("%s=%d", code, r.HeldByReason[code]))
+		}
+		fmt.Fprintf(&b, "held by reason: %s\n", strings.Join(parts, " "))
+	}
 	fmt.Fprintf(&b, "geocoder: cache_hits=%d provider_calls=%d not_found=%d ambiguous=%d failures=%d\n",
 		r.Geocoder.CacheHits, r.Geocoder.ProviderCalls, r.Geocoder.NotFound, r.Geocoder.Ambiguous, r.Geocoder.Failures)
 	for _, rec := range r.Records {

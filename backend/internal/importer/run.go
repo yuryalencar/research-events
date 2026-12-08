@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,6 +84,11 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 				return err
 			}
 		}
+		if rec.Outcome == OutcomeHeld && run.mode == ModeApply {
+			if err := stageHeld(ctx, db, run.src, report.RunID, *res.Record, &rec); err != nil {
+				return err
+			}
+		}
 		report.add(rec)
 	}
 	return nil
@@ -97,18 +103,20 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 	case res.Err != nil:
 		return RecordReport{Name: res.Name, Outcome: OutcomeFailed, Reason: res.Err.Error()}, nil, nil
 	case res.Skipped != "":
-		return RecordReport{Name: res.Name, Outcome: OutcomeSkipped, Reason: res.Skipped}, nil, nil
+		return RecordReport{Name: res.Name, Outcome: OutcomeSkipped, Reason: res.Skipped, OutOfScope: true}, nil, nil
 	}
 	rec := res.Record
 	out := RecordReport{Name: rec.Name}
-	var reasons []string
+	var reasons []heldReason
 	var loc Location
 
 	if !validHTTPURL(rec.WebsiteURL) {
-		reasons = append(reasons, "invalid website URL")
+		reasons = append(reasons, heldReason{ReasonWebsite, "invalid website URL"})
 	}
 	deadlines, deadlineReasons := parseDeadlines(rec.Deadlines)
-	reasons = append(reasons, deadlineReasons...)
+	for _, text := range deadlineReasons {
+		reasons = append(reasons, heldReason{ReasonDeadline, text})
+	}
 	for _, d := range deadlines {
 		out.Deadlines = append(out.Deadlines, d.label())
 	}
@@ -119,12 +127,16 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 	}
 	out.DateSuffix = date.Suffix
 	if date.Reason != "" {
-		reasons = append(reasons, date.Reason)
+		reasons = append(reasons, heldReason{ReasonDate, date.Reason})
 	}
 
 	place := NormalizePlace(rec.Place)
 	if place.Reason != "" {
-		reasons = append(reasons, place.Reason)
+		code := ReasonLocation
+		if place.OnlineOnly {
+			code = ReasonOnlineOnly
+		}
+		reasons = append(reasons, heldReason{code, place.Reason})
 	} else {
 		out.City, out.Region, out.Country = place.City, place.Region, place.Country
 		var err error
@@ -133,14 +145,21 @@ func classify(ctx context.Context, geo Geocoder, res RecordResult) (RecordReport
 			return out, nil, errors.Join(ctx.Err(), err)
 		}
 		if reason := locationReason(loc, err); reason != "" {
-			reasons = append(reasons, reason)
+			reasons = append(reasons, heldReason{ReasonLocation, reason})
 		} else {
 			out.Latitude, out.Longitude = loc.Latitude, loc.Longitude
 		}
 	}
 
 	if len(reasons) > 0 {
-		out.Outcome, out.Reason = OutcomeHeld, strings.Join(reasons, "; ")
+		texts := make([]string, 0, len(reasons))
+		for _, r := range reasons {
+			texts = append(texts, r.Text)
+			if !slices.Contains(out.ReasonCodes, r.Code) {
+				out.ReasonCodes = append(out.ReasonCodes, r.Code)
+			}
+		}
+		out.Outcome, out.Reason, out.reasons = OutcomeHeld, strings.Join(texts, "; "), reasons
 		return out, nil, nil
 	}
 	out.Outcome = OutcomeCreated

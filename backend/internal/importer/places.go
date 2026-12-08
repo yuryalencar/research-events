@@ -2,6 +2,7 @@ package importer
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -14,6 +15,11 @@ type Place struct {
 	Region  string
 	Country string
 	Reason  string
+	// OnlineOnly marks a place with no physical venue: such a record stays off the globe.
+	OnlineOnly bool
+	// Hybrid marks a place that named both a physical venue and an online option;
+	// City/Region/Country then describe the physical venue only.
+	Hybrid bool
 }
 
 // countryAliases maps common spellings to one canonical country name, so the
@@ -41,9 +47,16 @@ func NormalizePlace(raw string) Place {
 	case "tbd", "tba":
 		out.Reason = "place is TBD"
 		return out
-	case "online", "virtual", "remote", "online only":
-		out.Reason = "online-only conference (stays off the globe)"
-		return out
+	}
+	physical, mentionsOnline := stripOnline(text)
+	if mentionsOnline {
+		if physical == "" {
+			out.OnlineOnly = true
+			out.Reason = "online-only conference (stays off the globe)"
+			return out
+		}
+		out.Hybrid = true
+		text = physical
 	}
 
 	parts := strings.Split(text, ",")
@@ -70,6 +83,30 @@ func NormalizePlace(raw string) Place {
 		out.Reason = fmt.Sprintf("place %q has no country (%q looks like a state code)", raw, out.Country)
 	}
 	return out
+}
+
+var (
+	onlineToken = regexp.MustCompile(`(?i)\b(?:and\s+)?(?:hybrid|online|virtual|remote)(?:\s+only)?\b\s*(?:\band\b|[/&+:-])?`)
+	emptyParens = regexp.MustCompile(`\(\s*\)`)
+	anyParens   = regexp.MustCompile(`\([^)]*\)`)
+)
+
+// stripOnline removes "hybrid", "online", "virtual" and "remote" markers (with the
+// "and", "/" or ":" that joined them) and returns what is left: the physical
+// venue, or "" when nothing physical remains. The bool says a marker was present.
+// Pure string work, so "Hybrid: Rio, Brazil" and "Rio, Brazil (and online)" both
+// become "Rio, Brazil", while "Virtual (Zoom)" becomes "" (online only).
+func stripOnline(text string) (string, bool) {
+	if !onlineToken.MatchString(text) {
+		return text, false
+	}
+	rest := onlineToken.ReplaceAllString(text, " ")
+	rest = emptyParens.ReplaceAllString(rest, " ")
+	trim := func(s string) string { return strings.Trim(strings.Join(strings.Fields(s), " "), " ,;/&+:-") }
+	if trim(anyParens.ReplaceAllString(rest, " ")) == "" {
+		return "", true
+	}
+	return trim(rest), true
 }
 
 func canonicalCountry(name string) string {

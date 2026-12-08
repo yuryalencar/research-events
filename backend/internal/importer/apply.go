@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -104,7 +105,10 @@ func createEvent(ctx context.Context, db *gorm.DB, run runContext, c candidate) 
 		}).Error; err != nil {
 			return err
 		}
-		return createDeadlines(tx, src, event.ID, c.Deadlines)
+		if err := createDeadlines(tx, src, event.ID, c.Deadlines); err != nil {
+			return err
+		}
+		return resolveHeld(tx, src, c.Record)
 	})
 	return result, err
 }
@@ -136,6 +140,58 @@ func createDeadlines(tx *gorm.DB, src sourceRow, eventID uint, parsed []parsedDe
 		}
 	}
 	return nil
+}
+
+// --- Held records ---
+
+// Reason codes group review reasons for the report. They are stable strings
+// (they appear in stored reports), unlike the human-readable texts.
+const (
+	ReasonWebsite    = "website"
+	ReasonDeadline   = "deadline"
+	ReasonDate       = "date"
+	ReasonLocation   = "location"
+	ReasonOnlineOnly = "online_only"
+)
+
+// heldReason is one failed check: a stable code plus the text an admin reads.
+type heldReason struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
+}
+
+// stageHeld stores a held record in import_held_records instead of creating an
+// Event: an Event needs real dates and a real place, and we never invent them.
+// The row is upserted by the record's identity, so re-runs refresh it rather than
+// duplicate it. A failure marks just this record failed; only cancellation aborts.
+func stageHeld(ctx context.Context, db *gorm.DB, src sourceRow, runID uint, rec Record, out *RecordReport) error {
+	reasons, err := json.Marshal(out.reasons)
+	if err == nil {
+		var raw []byte
+		if raw, err = json.Marshal(rec); err == nil {
+			err = db.WithContext(ctx).Exec(`
+				INSERT INTO import_held_records (source_id, run_id, name, year, website_url, reasons, record)
+				VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb)
+				ON CONFLICT (source_id, name, year, website_url) DO UPDATE
+				SET run_id = EXCLUDED.run_id, reasons = EXCLUDED.reasons, record = EXCLUDED.record,
+				    resolved_at = NULL, updated_at = NOW()`,
+				src.ID, runID, rec.Name, rec.Year, rec.WebsiteURL, string(reasons), string(raw)).Error
+		}
+	}
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		out.Outcome, out.Reason = OutcomeFailed, fmt.Sprintf("could not stage held record: %v", err)
+	}
+	return nil
+}
+
+// resolveHeld marks a previously staged record as resolved once it was imported cleanly.
+func resolveHeld(tx *gorm.DB, src sourceRow, rec Record) error {
+	return tx.Exec(`UPDATE import_held_records SET resolved_at = NOW(), updated_at = NOW()
+		WHERE source_id = ? AND name = ? AND year = ? AND website_url = ? AND resolved_at IS NULL`,
+		src.ID, rec.Name, rec.Year, rec.WebsiteURL).Error
 }
 
 // placement is what createEvent did with a candidate: it either created a new
