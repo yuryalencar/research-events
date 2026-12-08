@@ -28,6 +28,8 @@ type RecordReport struct {
 	// ReasonCodes are the stable categories behind Reason (held records only).
 	ReasonCodes []string `json:"reason_codes,omitempty"`
 	OutOfScope  bool     `json:"out_of_scope,omitempty"`
+	// EventID is the Event this record created or was matched to (apply mode).
+	EventID uint `json:"event_id,omitempty"`
 	// PossibleMatch names an existing Event that looks like this record but was not
 	// matched by key or website. It is only reported, never merged.
 	PossibleMatch string `json:"possible_match,omitempty"`

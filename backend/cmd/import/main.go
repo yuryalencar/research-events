@@ -35,6 +35,7 @@ func run() int {
 	branch := flag.String("branch", "", "Source branch (default: the remote's default branch)")
 	apply := flag.Bool("apply", false, "create Events for clean conferences (default: dry run, report only)")
 	geocode := flag.Bool("geocode", false, "call the geocoding provider (Nominatim) on cache misses; without it only cached places resolve")
+	resume := flag.Uint("resume", 0, "id of an earlier failed or interrupted -apply run to continue; finished records are skipped")
 	asJSON := flag.Bool("json", false, "print the machine-readable report instead of text")
 	flag.Parse()
 
@@ -77,7 +78,7 @@ func run() int {
 	report, err := importer.Run(ctx, db, importer.Deps{
 		Source:   importer.NewSEDeadlines(*repo, *branch),
 		Geocoder: geocoder,
-	}, importer.Options{Mode: mode, Limits: importer.DefaultLimits()})
+	}, importer.Options{Mode: mode, Limits: importer.DefaultLimits(), Retry: importer.DefaultRetry(), ResumeRunID: *resume})
 
 	if *asJSON {
 		if encErr := json.NewEncoder(os.Stdout).Encode(report); encErr != nil {

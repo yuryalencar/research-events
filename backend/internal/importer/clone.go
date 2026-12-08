@@ -90,3 +90,17 @@ func readDataFiles(root string, paths []string, maxBytes int64) (map[string][]by
 	}
 	return files, nil
 }
+
+// cloneWithRetry clones again after a transient network failure, with bounded
+// backoff. A missing repository or branch is deterministic and fails at once.
+// Each attempt starts from a fresh temporary directory (cloneRepo cleans up after itself).
+func cloneWithRetry(ctx context.Context, repo, branch string, timeout time.Duration, policy RetryPolicy) (cloned, func(), error) {
+	var c cloned
+	var cleanup func()
+	err := retry(ctx, policy, isTransientClone, func() error {
+		var e error
+		c, cleanup, e = cloneRepo(ctx, repo, branch, timeout)
+		return e
+	})
+	return c, cleanup, err
+}

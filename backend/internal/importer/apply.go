@@ -190,23 +190,28 @@ type heldReason struct {
 // Event: an Event needs real dates and a real place, and we never invent them.
 // The row is upserted by the record's identity, so re-runs refresh it rather than
 // duplicate it. A failure marks just this record failed; only cancellation aborts.
-func stageHeld(ctx context.Context, db *gorm.DB, src sourceRow, runID uint, rec Record, out *RecordReport) error {
+func stageHeld(ctx context.Context, db *gorm.DB, run runContext, rec Record, out *RecordReport) error {
+	src, runID := run.src, run.runID
 	reasons, err := json.Marshal(out.reasons)
 	if err == nil {
 		var raw []byte
 		if raw, err = json.Marshal(rec); err == nil {
-			err = db.WithContext(ctx).Exec(`
+			err = retry(ctx, run.retry, isTransientDB, func() error {
+				return db.WithContext(ctx).Exec(`
 				INSERT INTO import_held_records (source_id, run_id, name, year, website_url, reasons, record)
 				VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb)
 				ON CONFLICT (source_id, name, year, website_url) DO UPDATE
 				SET run_id = EXCLUDED.run_id, reasons = EXCLUDED.reasons, record = EXCLUDED.record,
 				    resolved_at = NULL, updated_at = NOW()`,
-				src.ID, runID, rec.Name, rec.Year, rec.WebsiteURL, string(reasons), string(raw)).Error
+					src.ID, runID, rec.Name, rec.Year, rec.WebsiteURL, string(reasons), string(raw)).Error
+			})
 		}
 	}
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
+	case err != nil && isTransientDB(err):
+		return fmt.Errorf("database unavailable while staging %q: %w", rec.Name, err)
 	case err != nil:
 		out.Outcome, out.Reason = OutcomeFailed, fmt.Sprintf("could not stage held record: %v", err)
 	}
@@ -237,6 +242,7 @@ type runContext struct {
 	mode   Mode
 	commit string // upstream commit of this run
 	runID  uint
+	retry  RetryPolicy
 	seen   seenSet // filled while the run goes; a map, so copies of runContext share it
 }
 

@@ -27,7 +27,13 @@ func Run(ctx context.Context, db *gorm.DB, deps Deps, opts Options) (Report, err
 		return report, fmt.Errorf("mode %q is not supported yet", opts.Mode)
 	}
 
-	runID, err := createRun(ctx, db, deps.Source.Key(), opts.Mode, report.StartedAt)
+	var runID uint
+	var err error
+	if opts.ResumeRunID != 0 {
+		runID, report.StartedAt, err = reopenRun(ctx, db, deps.Source.Key(), opts)
+	} else {
+		runID, err = createRun(ctx, db, deps.Source.Key(), opts.Mode, report.StartedAt, opts.Retry)
+	}
 	if err != nil {
 		return report, err
 	}
@@ -36,7 +42,7 @@ func Run(ctx context.Context, db *gorm.DB, deps Deps, opts Options) (Report, err
 	runErr := execute(ctx, db, deps, opts, &report)
 
 	report.FinishedAt = time.Now().UTC()
-	if finishErr := finishRun(ctx, db, report, runErr); finishErr != nil {
+	if finishErr := finishRun(ctx, db, report, runErr, opts.Retry); finishErr != nil {
 		runErr = errors.Join(runErr, finishErr)
 	}
 	return report, runErr
@@ -45,12 +51,19 @@ func Run(ctx context.Context, db *gorm.DB, deps Deps, opts Options) (Report, err
 // execute clones, reads, parses and classifies. In apply mode it also creates
 // an Event for every clean record; in dry run it never writes Events.
 func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *Report) error {
-	clone, cleanup, err := cloneRepo(ctx, deps.Source.RepoURL(), deps.Source.Branch(), opts.Limits.CloneTimeout)
+	clone, cleanup, err := cloneWithRetry(ctx, deps.Source.RepoURL(), deps.Source.Branch(), opts.Limits.CloneTimeout, opts.Retry)
 	defer cleanup() // runs on success and on error
 	if err != nil {
 		return err
 	}
 	report.Commit = clone.commit
+	if err := pinCommit(ctx, db, report.RunID, clone.commit, opts.ResumeRunID != 0); err != nil {
+		return err
+	}
+	done, err := loadCompleted(ctx, db, report.RunID)
+	if err != nil {
+		return err
+	}
 
 	files, err := readDataFiles(clone.dir, deps.Source.DataFiles(), opts.Limits.MaxFileBytes)
 	if err != nil {
@@ -70,13 +83,23 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 	if err != nil {
 		return err
 	}
-	run := runContext{src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode, commit: clone.commit, runID: report.RunID, seen: newSeenSet()}
+	run := runContext{retry: opts.Retry, src: src, topics: deps.Source.TopicSlugs(), mode: opts.Mode, commit: clone.commit, runID: report.RunID, seen: newSeenSet()}
 	if _, err := loadTopics(ctx, db, run.topics); err != nil {
 		return err // systemic: abort once instead of failing every record
 	}
 	for _, res := range results {
 		if res.Record != nil {
 			run.seen.markKey(res.Record.SourceKey)
+		}
+		if res.Record != nil {
+			if prior, ok := done[res.Record.SourceKey]; ok {
+				// Finished in the interrupted run: keep its outcome, do not touch it again.
+				if prior.EventID != 0 {
+					run.seen.markEvent(prior.EventID)
+				}
+				report.add(prior)
+				continue
+			}
 		}
 		rec, cand, err := classify(ctx, geo, res)
 		if err != nil {
@@ -88,11 +111,16 @@ func execute(ctx context.Context, db *gorm.DB, deps Deps, opts Options, report *
 			}
 		}
 		if rec.Outcome == OutcomeHeld && run.mode == ModeApply {
-			if err := stageHeld(ctx, db, run.src, report.RunID, *res.Record, &rec); err != nil {
+			if err := stageHeld(ctx, db, run, *res.Record, &rec); err != nil {
 				return err
 			}
 		}
 		report.add(rec)
+		if run.mode == ModeApply && res.Record != nil && rec.Outcome != OutcomeFailed {
+			if err := markCompleted(ctx, db, report.RunID, res.Record.SourceKey, rec, opts.Retry); err != nil {
+				return err
+			}
+		}
 	}
 	if !canTrustAbsence(*report) {
 		report.MissingCheckSkipped = "missing-upstream check skipped: the source had no records or some rows failed to parse"
@@ -192,12 +220,14 @@ func locationReason(loc Location, err error) string {
 
 // --- Run records ---
 
-func createRun(ctx context.Context, db *gorm.DB, sourceKey string, mode Mode, started time.Time) (uint, error) {
+func createRun(ctx context.Context, db *gorm.DB, sourceKey string, mode Mode, started time.Time, policy RetryPolicy) (uint, error) {
 	var id uint
-	err := db.WithContext(ctx).Raw(
-		`INSERT INTO import_runs (source_id, mode, started_at)
+	err := retry(ctx, policy, isTransientDB, func() error {
+		return db.WithContext(ctx).Raw(
+			`INSERT INTO import_runs (source_id, mode, started_at)
 		 SELECT id, ?, ? FROM sources WHERE key = ? RETURNING id`,
-		string(mode), started, sourceKey).Scan(&id).Error
+			string(mode), started, sourceKey).Scan(&id).Error
+	})
 	if err != nil {
 		return 0, fmt.Errorf("create import run: %w", err)
 	}
@@ -207,7 +237,7 @@ func createRun(ctx context.Context, db *gorm.DB, sourceKey string, mode Mode, st
 	return id, nil
 }
 
-func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error) error {
+func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error, policy RetryPolicy) error {
 	status, msg := "succeeded", ""
 	if runErr != nil {
 		status, msg = "failed", runErr.Error()
@@ -216,10 +246,14 @@ func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error) er
 	if err != nil {
 		return fmt.Errorf("encode report: %w", err)
 	}
-	err = db.WithContext(ctx).Exec(
-		`UPDATE import_runs SET status = ?, commit_sha = ?, error = ?, report = ?::jsonb,
-		        finished_at = ?, updated_at = NOW() WHERE id = ?`,
-		status, report.Commit, msg, string(payload), report.FinishedAt, report.RunID).Error
+	// The run may have been interrupted by a cancelled context; its failure must still be recorded.
+	detached := context.WithoutCancel(ctx)
+	err = retry(detached, policy, isTransientDB, func() error {
+		return db.WithContext(detached).Exec(
+			`UPDATE import_runs SET status = ?, commit_sha = ?, error = ?, report = ?::jsonb,
+			        finished_at = ?, updated_at = NOW() WHERE id = ?`,
+			status, report.Commit, msg, string(payload), report.FinishedAt, report.RunID).Error
+	})
 	if err != nil {
 		return fmt.Errorf("finish import run: %w", err)
 	}
@@ -233,7 +267,7 @@ func finishRun(ctx context.Context, db *gorm.DB, report Report, runErr error) er
 // admin) or failed.
 // Only a cancelled context is returned as an error.
 func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *RecordReport) error {
-	var existing *model.Event
+	var existing, placed *model.Event
 	var suspect *suspicion
 	var plan syncPlan
 	var err error
@@ -241,7 +275,12 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 		// Each record gets its own transaction: one bad insert must not undo
 		// the events already created, nor stop the rest of the run.
 		var p placement
-		p, err = importEvent(ctx, db, run, c)
+		err = retry(ctx, run.retry, isTransientDB, func() error {
+			var e error
+			p, e = importEvent(ctx, db, run, c)
+			return e
+		})
+		placed = p.event
 		if !p.created {
 			existing = p.event
 		}
@@ -255,9 +294,14 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 	if existing != nil {
 		run.seen.markEvent(existing.ID)
 	}
+	if placed != nil && err == nil {
+		rec.EventID = placed.ID
+	}
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
+	case err != nil && isTransientDB(err):
+		return fmt.Errorf("database unavailable while importing %q: %w", rec.Name, err) // whole-run failure
 	case err != nil:
 		rec.Outcome, rec.Reason = OutcomeFailed, fmt.Sprintf("could not create event: %v", err)
 	case existing == nil && suspect != nil:
@@ -269,6 +313,103 @@ func settle(ctx context.Context, db *gorm.DB, run runContext, c candidate, rec *
 	case existing != nil:
 		rec.Outcome, rec.Reason = plan.outcome()
 		rec.UpdatedFields, rec.ConflictFields = plan.updated(), names(plan.conflicted())
+	}
+	return nil
+}
+
+// --- Resuming ---
+
+// reopenRun validates a resume request and puts the run back to "running".
+// Only a failed or unfinished apply run of the same Source can be resumed.
+func reopenRun(ctx context.Context, db *gorm.DB, sourceKey string, opts Options) (uint, time.Time, error) {
+	cannot := func(why string) (uint, time.Time, error) {
+		return 0, time.Time{}, fmt.Errorf("cannot resume run %d: %s", opts.ResumeRunID, why)
+	}
+	if opts.Mode != ModeApply {
+		return cannot("only apply runs can be resumed")
+	}
+	var row struct {
+		ID        uint
+		Mode      string
+		Status    string
+		StartedAt time.Time
+	}
+	err := db.WithContext(ctx).Raw(`SELECT r.id, r.mode, r.status, r.started_at FROM import_runs r
+		JOIN sources s ON s.id = r.source_id WHERE r.id = ? AND s.key = ?`, opts.ResumeRunID, sourceKey).Scan(&row).Error
+	switch {
+	case err != nil:
+		return 0, time.Time{}, fmt.Errorf("load run to resume: %w", err)
+	case row.ID == 0:
+		return cannot("no such run for this source")
+	case row.Mode != string(ModeApply):
+		return cannot("it was not an apply run")
+	case row.Status == "succeeded":
+		return cannot("it already succeeded")
+	}
+	err = db.WithContext(ctx).Exec(`UPDATE import_runs SET status = 'running', error = '', finished_at = NULL, updated_at = NOW() WHERE id = ?`, row.ID).Error
+	if err != nil {
+		return 0, time.Time{}, fmt.Errorf("reopen run: %w", err)
+	}
+	return row.ID, row.StartedAt, nil
+}
+
+// pinCommit stores the upstream commit on the run as soon as it is known, so an
+// interrupted run still says which version it was working on. On a resume it
+// refuses a different commit: records finished against another version of the
+// Source must not be mixed with records read from this one.
+func pinCommit(ctx context.Context, db *gorm.DB, runID uint, commit string, resuming bool) error {
+	if resuming {
+		var pinned string
+		if err := db.WithContext(ctx).Raw(`SELECT commit_sha FROM import_runs WHERE id = ?`, runID).Scan(&pinned).Error; err != nil {
+			return fmt.Errorf("read run commit: %w", err)
+		}
+		if pinned != "" && pinned != commit {
+			return fmt.Errorf("upstream moved from %s to %s since run %d started; start a new run instead of resuming", pinned, commit, runID)
+		}
+	}
+	if err := db.WithContext(ctx).Exec(`UPDATE import_runs SET commit_sha = ? WHERE id = ?`, commit, runID).Error; err != nil {
+		return fmt.Errorf("store run commit: %w", err)
+	}
+	return nil
+}
+
+// loadCompleted returns the outcomes of the records this run already finished, by source key.
+func loadCompleted(ctx context.Context, db *gorm.DB, runID uint) (map[string]RecordReport, error) {
+	var rows []struct {
+		SourceKey string
+		Outcome   []byte
+	}
+	if err := db.WithContext(ctx).Raw(`SELECT source_key, outcome FROM import_run_records WHERE run_id = ?`, runID).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("load finished records: %w", err)
+	}
+	done := make(map[string]RecordReport, len(rows))
+	for _, r := range rows {
+		var rec RecordReport
+		if err := json.Unmarshal(r.Outcome, &rec); err != nil {
+			return nil, fmt.Errorf("decode finished record %q: %w", r.SourceKey, err)
+		}
+		done[r.SourceKey] = rec
+	}
+	return done, nil
+}
+
+// markCompleted remembers that a record is finished, so a resume skips it.
+func markCompleted(ctx context.Context, db *gorm.DB, runID uint, key string, rec RecordReport, policy RetryPolicy) error {
+	payload, err := json.Marshal(rec)
+	if err != nil {
+		return fmt.Errorf("encode finished record: %w", err)
+	}
+	var eventID *uint
+	if rec.EventID != 0 {
+		eventID = &rec.EventID
+	}
+	err = retry(ctx, policy, isTransientDB, func() error {
+		return db.WithContext(ctx).Exec(`INSERT INTO import_run_records (run_id, source_key, event_id, outcome)
+			VALUES (?, ?, ?, ?::jsonb) ON CONFLICT (run_id, source_key) DO UPDATE SET outcome = EXCLUDED.outcome, event_id = EXCLUDED.event_id`,
+			runID, key, eventID, string(payload)).Error
+	})
+	if err != nil {
+		return fmt.Errorf("store finished record: %w", err)
 	}
 	return nil
 }

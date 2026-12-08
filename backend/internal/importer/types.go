@@ -31,6 +31,12 @@ func DefaultLimits() Limits {
 type Options struct {
 	Mode   Mode
 	Limits Limits
+	// ResumeRunID, when set, continues that earlier apply run instead of starting a
+	// new one: records it already finished are skipped, the rest are processed.
+	ResumeRunID uint
+	// Retry bounds the retries of transient clone and database errors. The zero value
+	// tries once; geocoder retries are configured on the geocoder itself.
+	Retry RetryPolicy
 }
 
 // --- Source, geocoder ---
