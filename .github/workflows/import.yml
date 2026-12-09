@@ -28,6 +28,8 @@ permissions:
 jobs:
   import:
     runs-on: ubuntu-latest
+    # The secrets live in the "Production" environment, not at repository level.
+    environment: Production
     timeout-minutes: 30
     env:
       ENV: production

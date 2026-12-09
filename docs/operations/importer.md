@@ -33,7 +33,8 @@ demand. It is free (no Render Cron Job needed). Scheduled runs use
 `dry-run` (report only, the default) or `apply`, and whether to geocode. The report
 is printed in the run's summary.
 
-Setup, once, in GitHub → Settings → Secrets and variables → Actions:
+Setup, once, in GitHub → Settings → Environments → `Production` → Environment secrets
+(the workflow job uses `environment: Production`):
 1. `DATABASE_URL`: the Neon **direct** (non-pooled) connection string.
 2. `NOMINATIM_USER_AGENT`: e.g. `research-events-importer/1.0 (contact: <maintainer email>)`.
 3. Do **not** create `IMPORT_PERMISSION_REF` until permission is recorded (next section).
