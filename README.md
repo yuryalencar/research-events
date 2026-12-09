@@ -218,6 +218,7 @@ make generate-types     # regenerate frontend types from OpenAPI spec
 | Events: List | [events-list.yaml](specs/backend/events-list.yaml) | Done |
 | Topics: List | [topics-list.yaml](specs/backend/topics-list.yaml) | Done |
 | Admin: Manage Topics | [admin-topics-manage.yaml](specs/backend/admin-topics-manage.yaml) | Done |
+| Admin: Import Review Queue | [admin-import-reviews-queue.yaml](specs/backend/admin-import-reviews-queue.yaml) | Done |
 | Events: Add Deadlines | [events-deadlines-add.yaml](specs/backend/events-deadlines-add.yaml) | Done |
 | Events: Cancel a Deadline | [events-deadlines-cancel.yaml](specs/backend/events-deadlines-cancel.yaml) | Done |
 | Deadlines: time + timezone fields | [deadlines-add-time-timezone.yaml](specs/backend/deadlines-add-time-timezone.yaml) | Done |
@@ -258,6 +259,7 @@ make generate-types     # regenerate frontend types from OpenAPI spec
 | [v0.1.1](https://github.com/yuryalencar/research-events/releases/tag/v0.1.1) | 2026-06-24 | Globe event clustering (`supercluster`), multi-event cluster drawer, year-from filter semantics, language selector, table view toggle, session guard, update password. |
 | [v0.1.2](https://github.com/yuryalencar/research-events/releases/tag/v0.1.2) | 2026-06-24 | Globe loading message progression — `useLoadingMessage` hook cycles through 4 messages while the backend cold-starts, improving perceived UX on first visit. |
 | [v0.1.3](https://github.com/yuryalencar/research-events/releases/tag/v0.1.3) | 2026-06-26 | Admin user management — 4 new backend endpoints (register, role change, list, password reset) + full frontend UI (user list with expandable cards, register form). |
+| [v0.2.0](https://github.com/yuryalencar/research-events/releases/tag/v0.2.0) | 2026-12-09 | Automatic import from se-deadlines — Topics replace domain, Full name/Summary/Note, importer with review queue and run reports, production permission gate, daily GitHub Actions schedule + manual run, CI coverage gates. |
 
 ---
 

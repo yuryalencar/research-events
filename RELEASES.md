@@ -2,6 +2,48 @@
 
 ---
 
+## v0.2.0 — December 9, 2026
+
+### Automatic event import from se-deadlines, Topics and richer Events
+
+The catalogue now fills itself: an importer reads the se-deadlines Source, publishes clean conferences with their Deadlines, and holds ambiguous ones in an admin review queue. Events also gain Topics, a Full name, a Summary and a Note. Operations guide: `docs/operations/importer.md`.
+
+**Backend — New Endpoints**
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/v1/topics` | Public list of Topics (used by the submission form and filters) |
+| `GET` `POST` | `/api/v1/admin/topics` | List and create Topics (admin only) |
+| `PATCH` | `/api/v1/admin/topics/{id}` | Rename a Topic (admin only) |
+| `POST` | `/api/v1/admin/topics/{id}/retire` | Retire a Topic (admin only) |
+| `GET` | `/api/v1/admin/import-runs`, `/{id}` | Import runs and each run's stored report (admin only) |
+| `GET` | `/api/v1/admin/import-reviews` (`/missing`, `/held`, `/conflicts`) | Import review queue (admin only) |
+| `POST` | `/api/v1/admin/import-reviews/conflicts/{id}/resolve` | Resolve a field conflict (admin only) |
+| `POST` | `/api/v1/admin/import-reviews/{id}/approve-match`, `/decline-match` | Approve or decline a changed-URL match (admin only) |
+
+- **Topics replace `domain`:** an Event has 1 to 5 Topics, managed by admins; existing events migrated to a "Computer Science" Topic. The Event list filters by any Topic.
+- **Events** gain Full name, optional Summary (280 chars) and Note (500 chars), plus an imported marker with Source attribution.
+- **Importer** (`backend/cmd/import`, never an HTTP endpoint): clean conferences are published with Deadlines, others wait in review with the reason. It matches by source key, URL, then name and year; protects human edits and records conflicts; flags Events missing upstream; caches geocoding (Nominatim) by place; supports dry run, apply and resume; stores a report per run. Deadlines stay immutable.
+- **Production gate:** a production `-apply` is refused until `IMPORT_PERMISSION_REF` is set (upstream written permission). Dry runs and development are never blocked.
+- **Fix:** the API uses pgx's simple protocol so a migration cannot leave pooled connections with stale prepared statements (`cached plan must not change result type`).
+
+**Frontend**
+
+- Submission wizard and review screens: Topic picker, Full name, Summary and Note.
+- Globe filters by Topic; event pages show Topics, Note and "Data from <Source>" attribution.
+- Admin screens: Topic management, Import runs (stored reports) and Import review (held records, conflicts, missing upstream).
+- All new strings in en, pt, es and de.
+
+**Infrastructure**
+
+- `import.yml` GitHub Actions workflow: the daily import (05:00 UTC) and a manual **Run workflow** button with dry-run or apply. Replaces a paid cron job; secrets live in the `Production` environment.
+- CI workflow with a 95% coverage gate for backend and frontend; `.gitguardian.yaml` marks the CI test database password as not a secret.
+- Database migrations 011 to 024. Run `make migrate-up` before deploying.
+
+**Specs:** `topics-list.yaml`, `admin-topics-manage.yaml`, `admin-import-reviews-queue.yaml`.
+
+---
+
 ## v0.1.3 — June 26, 2026
 
 ### Admin User Management (Backend + Frontend)
